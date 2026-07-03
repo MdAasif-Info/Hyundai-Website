@@ -1,0 +1,116 @@
+import { validRoutes, vehicleIds } from './catalog.js'
+import { getAvailableTools } from './registry.js'
+import type { AgentValidation, UIAction, UIState } from '../../shared/agent.js'
+
+const allowedFuelValues = new Set(['Gas', 'Hybrid', 'Electric'])
+const allowedBodyStyles = new Set(['SUVs', 'Hybrid and EV', 'Sedans', 'Performance', 'Future Vehicles'])
+
+const buildPassedValidation = (): AgentValidation => ({
+  status: 'passed',
+  retries: 0,
+  errors: [],
+})
+
+const validateNavigate = (uiAction: Extract<UIAction, { type: 'navigate' }>, errors: string[]) => {
+  if (!validRoutes.has(uiAction.url)) {
+    errors.push(`Route ${uiAction.url} does not exist.`)
+  }
+}
+
+const validateFilterAction = (uiAction: Extract<UIAction, { type: 'update_vehicle_filters' }>, errors: string[]) => {
+  if (uiAction.filters.fuel && !allowedFuelValues.has(uiAction.filters.fuel)) {
+    errors.push(`Fuel filter ${uiAction.filters.fuel} is not allowed.`)
+  }
+  if (uiAction.filters.body_style && !allowedBodyStyles.has(uiAction.filters.body_style)) {
+    errors.push(`Body style ${uiAction.filters.body_style} is not allowed.`)
+  }
+  if (uiAction.filters.price_max !== undefined && uiAction.filters.price_max <= 0) {
+    errors.push('price_max must be greater than zero.')
+  }
+  if (uiAction.filters.ids) {
+    const invalidIds = uiAction.filters.ids.filter((vehicleId) => !vehicleIds.has(vehicleId))
+    if (invalidIds.length > 0) {
+      errors.push(`Unknown vehicle ids: ${invalidIds.join(', ')}`)
+    }
+  }
+}
+
+const validateCompare = (uiAction: Extract<UIAction, { type: 'compare_vehicles' }>, errors: string[]) => {
+  if (uiAction.vehicle_ids.length < 2) {
+    errors.push('compare_vehicles requires at least two vehicles.')
+  }
+  if (uiAction.vehicle_ids.some((vehicleId) => !vehicleIds.has(vehicleId))) {
+    errors.push('compare_vehicles received an invalid vehicle id.')
+  }
+}
+
+const validateHighlight = (uiAction: Extract<UIAction, { type: 'highlight_vehicle' }>, errors: string[]) => {
+  if (!vehicleIds.has(uiAction.id)) {
+    errors.push(`Vehicle ${uiAction.id} does not exist.`)
+  }
+}
+
+const validateSort = (uiAction: Extract<UIAction, { type: 'sort_vehicles' }>, errors: string[]) => {
+  if (!['featured', 'price-asc', 'price-desc', 'name'].includes(uiAction.option)) {
+    errors.push(`Unsupported sort option ${uiAction.option}.`)
+  }
+}
+
+export const validateUiAction = (uiAction: UIAction | null, uiState: UIState): AgentValidation => {
+  if (!uiAction) {
+    return buildPassedValidation()
+  }
+
+  const availableTools = new Set(getAvailableTools(uiState))
+  const errors: string[] = []
+
+  if (!availableTools.has(uiAction.type)) {
+    errors.push(`Action ${uiAction.type} is not supported by the current visible components.`)
+  }
+
+  switch (uiAction.type) {
+    case 'navigate':
+      validateNavigate(uiAction, errors)
+      break
+    case 'update_vehicle_filters':
+      validateFilterAction(uiAction, errors)
+      break
+    case 'compare_vehicles':
+      validateCompare(uiAction, errors)
+      break
+    case 'highlight_vehicle':
+      validateHighlight(uiAction, errors)
+      break
+    case 'sort_vehicles':
+      validateSort(uiAction, errors)
+      break
+    default:
+      break
+  }
+
+  if (errors.length === 0) {
+    return buildPassedValidation()
+  }
+
+  return {
+    status: 'failed',
+    retries: 0,
+    errors,
+  }
+}
+
+export const repairUiAction = (uiAction: UIAction | null, uiState: UIState) => {
+  if (!uiAction) {
+    return null
+  }
+
+  if (uiAction.type === 'compare_vehicles' && uiState.visible_components.includes('ModalHost')) {
+    return { type: 'open_modal', name: 'comparison' } as const
+  }
+
+  if (uiAction.type === 'navigate' && !validRoutes.has(uiAction.url)) {
+    return { type: 'navigate', url: '/us/en/vehicles' } as const
+  }
+
+  return null
+}

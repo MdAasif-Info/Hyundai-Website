@@ -1,0 +1,322 @@
+import type { AgentTurnRequest, AgentTurnResponse, FilterState, UIAction } from '../../shared/agent.js'
+import {
+  detectCategory,
+  detectFuel,
+  detectPriceMax,
+  filterLocalVehicles,
+  detectSortOption,
+  findVehicleMatchesInPrompt,
+  getRouteForCategory,
+  isSubjectivePrompt,
+  requiresComparison,
+} from './catalog.js'
+import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
+import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
+import { repairUiAction, validateUiAction } from './validation.js'
+import { searchVehicles, searchVehiclesSql } from '../storage.js'
+
+const buildResponse = (response: Omit<AgentTurnResponse, 'ok'>): AgentTurnResponse => ({
+  ok: true,
+  ...response,
+})
+
+const logTurn = (payload: Record<string, unknown>) => {
+  console.log(JSON.stringify({ timestamp: new Date().toISOString(), planner: 'heuristic', ...payload }))
+}
+
+const canUse = (tools: string[], toolName: string) => tools.includes(toolName)
+const mapVehiclesToIds = (matches: Array<{ id: string }>) => matches.map((vehicle) => vehicle.id)
+
+type PlanningContext = {
+  request: AgentTurnRequest
+  availableTools: string[]
+  toolsCalled: string[]
+  retrieval: AgentTurnResponse['retrieval']
+  prompt: string
+  normalized: string
+  category: ReturnType<typeof detectCategory>
+  fuel: ReturnType<typeof detectFuel>
+  priceMax: number | undefined
+  sortOption: string | undefined
+}
+
+const buildFilterResponse = (filters: FilterState) => {
+  const phrases: string[] = []
+  if (filters.body_style) {
+    phrases.push(filters.body_style)
+  }
+  if (filters.fuel) {
+    phrases.push(filters.fuel.toLowerCase())
+  }
+  if (filters.price_max !== undefined) {
+    phrases.push(`under $${filters.price_max.toLocaleString()}`)
+  }
+  return `Showing Hyundai ${phrases.join(' ')} vehicles.`
+}
+
+const buildFilterSet = (context: PlanningContext): FilterState => {
+  const filters: FilterState = context.category
+    ? { body_style: context.category }
+    : { ...context.request.ui_state.active_filters }
+
+  if (context.fuel) {
+    filters.fuel = context.fuel
+  }
+  if (context.priceMax !== undefined) {
+    filters.price_max = context.priceMax
+  }
+
+  return filters
+}
+
+const populateLocalFilterFallback = (context: PlanningContext, filters: FilterState) => {
+  const localHits = filterLocalVehicles(filters)
+  context.retrieval.sql_vehicle_ids = mapVehiclesToIds(localHits)
+}
+
+const planClearFilters = (context: PlanningContext) => {
+  if (!/clear filters|reset filters|start over/i.test(context.prompt)) {
+    return null
+  }
+  if (!canUse(context.availableTools, 'clear_filters')) {
+    return null
+  }
+
+  return {
+    intent: { type: 'clear_filters' },
+    uiAction: { type: 'clear_filters' } as const,
+    responseText: 'Clearing the current vehicle filters.',
+  }
+}
+
+const planComparison = (context: PlanningContext) => {
+  const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
+  if (!requiresComparison(context.prompt) || vehicleMatches.length < 2) {
+    return null
+  }
+  if (!canUse(context.availableTools, 'compare_vehicles')) {
+    return null
+  }
+
+  const vehicleIds = mapVehiclesToIds(vehicleMatches.slice(0, 2))
+  return {
+    intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
+    uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds } as const,
+    responseText: `Opening a comparison for ${vehicleMatches[0]?.model} and ${vehicleMatches[1]?.model}.`,
+  }
+}
+
+const planSort = (context: PlanningContext) => {
+  if (!context.sortOption || !canUse(context.availableTools, 'sort_vehicles')) {
+    return null
+  }
+
+  return {
+    intent: { type: 'sort_vehicles', query: context.sortOption },
+    uiAction: { type: 'sort_vehicles', option: context.sortOption } as const,
+    responseText: `Sorting the current vehicle grid by ${context.sortOption}.`,
+  }
+}
+
+const planFilterAction = async (context: PlanningContext) => {
+  if (!(context.priceMax !== undefined || context.fuel || context.category)) {
+    return null
+  }
+  if (!canUse(context.availableTools, 'update_vehicle_filters')) {
+    return null
+  }
+
+  const filters = buildFilterSet(context)
+  context.toolsCalled.push('search_vehicles_sql')
+  try {
+    const sqlHits = await searchVehiclesSql(filters)
+    context.retrieval.sql_vehicle_ids = mapVehiclesToIds(sqlHits)
+  } catch {
+    // Preserve site actions when Postgres is unavailable by falling back to the local catalog seed.
+    populateLocalFilterFallback(context, filters)
+  }
+
+  const isPureCategoryNavigation =
+    context.category && context.priceMax === undefined && context.fuel === undefined
+
+  if (/show|find|browse/i.test(context.normalized) && isPureCategoryNavigation && canUse(context.availableTools, 'navigate')) {
+    const route = getRouteForCategory(context.category as NonNullable<typeof context.category>)
+    return {
+      intent: { type: 'find_vehicles', filters, route },
+      uiAction: { type: 'navigate', url: route } as const,
+      responseText: `Showing Hyundai ${context.category}.`,
+    }
+  }
+
+  return {
+    intent: { type: 'find_vehicles', filters },
+    uiAction: { type: 'update_vehicle_filters', filters } as const,
+    responseText: buildFilterResponse(filters),
+  }
+}
+
+const planHighlight = (context: PlanningContext) => {
+  const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
+  if (vehicleMatches.length !== 1 || !canUse(context.availableTools, 'highlight_vehicle')) {
+    return null
+  }
+
+  const vehicle = vehicleMatches[0]
+  return {
+    intent: { type: 'highlight_vehicle', vehicle_ids: [vehicle.id] },
+    uiAction: { type: 'highlight_vehicle', id: vehicle.id } as const,
+    responseText: `Highlighting ${vehicle.year} ${vehicle.model}.`,
+  }
+}
+
+const planSubjective = async (context: PlanningContext) => {
+  if (!isSubjectivePrompt(context.prompt)) {
+    return null
+  }
+
+  context.toolsCalled.push('search_semantic')
+  const semanticHits = await searchVehicles(context.prompt, 3)
+  context.retrieval.semantic_vehicle_ids = semanticHits.map((hit) => hit.id)
+  const lead = semanticHits[0]
+  if (!lead) {
+    return null
+  }
+
+  if (canUse(context.availableTools, 'highlight_vehicle')) {
+    return {
+      intent: { type: 'recommend_vehicle', vehicle_ids: [lead.id], query: context.prompt },
+      uiAction: { type: 'highlight_vehicle', id: lead.id } as const,
+      responseText: `Highlighting ${lead.year} ${lead.model} based on your request.`,
+    }
+  }
+
+  return {
+    intent: { type: 'recommend_vehicle', vehicle_ids: [lead.id], query: context.prompt },
+    uiAction: null,
+    responseText: `A strong match is ${lead.year} ${lead.model}. ${lead.blurb}`,
+  }
+}
+
+const withValidation = (
+  uiAction: UIAction | null,
+  request: AgentTurnRequest,
+  responseText: string,
+  suggestions: string[],
+  intent: AgentTurnResponse['intent'],
+  toolsCalled: string[],
+  retrieval: AgentTurnResponse['retrieval'],
+): AgentTurnResponse => {
+  const firstValidation = validateUiAction(uiAction, request.ui_state)
+  if (firstValidation.status === 'passed') {
+    return buildResponse({
+      intent,
+      ui_action: uiAction,
+      response: responseText,
+      suggestions,
+      tools_called: toolsCalled,
+      retrieval,
+      validation: firstValidation,
+    })
+  }
+
+  const repairedAction = repairUiAction(uiAction, request.ui_state)
+  if (repairedAction) {
+    const secondValidation = validateUiAction(repairedAction, request.ui_state)
+    if (secondValidation.status === 'passed') {
+      return buildResponse({
+        intent,
+        ui_action: repairedAction,
+        response: responseText,
+        suggestions,
+        tools_called: toolsCalled,
+        retrieval,
+        validation: {
+          status: 'retried',
+          retries: 1,
+          errors: firstValidation.errors,
+        },
+      })
+    }
+  }
+
+  return buildResponse({
+    intent,
+    ui_action: null,
+    response: responseText,
+    suggestions,
+    tools_called: toolsCalled,
+    retrieval,
+    validation: {
+      status: 'failed',
+      retries: repairedAction ? 1 : 0,
+      errors: firstValidation.errors,
+    },
+  })
+}
+
+export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Promise<AgentTurnResponse> => {
+  const prompt = request.prompt.trim()
+  const categorySelection =
+    request.input_source?.type === 'category_button'
+      ? (request.input_source.category as ReturnType<typeof detectCategory>)
+      : undefined
+  const availableTools = getAvailableTools(request.ui_state)
+  const componentCapabilities = getVisibleComponentCapabilities(request.ui_state)
+  const toolsCalled: string[] = []
+  const retrieval = { sql_vehicle_ids: [] as string[], semantic_vehicle_ids: [] as string[] }
+
+  const context: PlanningContext = {
+    request,
+    availableTools,
+    toolsCalled,
+    retrieval,
+    prompt,
+    normalized: prompt.toLowerCase(),
+    category: categorySelection ?? detectCategory(prompt),
+    fuel: request.input_source?.type === 'category_button' ? undefined : detectFuel(prompt),
+    priceMax: detectPriceMax(prompt),
+    sortOption: detectSortOption(prompt),
+  }
+
+  let intent: AgentTurnResponse['intent'] = { type: 'respond', query: prompt }
+  let uiAction: UIAction | null = null
+  let responseText = 'I could not map that to a site action yet.'
+
+  const plannedAction =
+    planClearFilters(context) ??
+    planComparison(context) ??
+    planSort(context) ??
+    (await planFilterAction(context)) ??
+    planHighlight(context) ??
+    (await planSubjective(context))
+
+  if (plannedAction) {
+    intent = plannedAction.intent
+    uiAction = plannedAction.uiAction
+    responseText = plannedAction.responseText
+  }
+
+  const suggestionContext = resolveSuggestionContext({
+    uiAction,
+    retrieval,
+    currentFilters: request.ui_state.active_filters,
+    detectedCategory: context.category,
+  })
+  const suggestions = buildFollowUpSuggestions(suggestionContext)
+
+  const result = withValidation(uiAction, request, responseText, suggestions, intent, toolsCalled, retrieval)
+
+  logTurn({
+    prompt,
+    intent: result.intent,
+    tools_called: result.tools_called,
+    retrieval: result.retrieval,
+    ui_action: result.ui_action,
+    validation: result.validation,
+    response: result.response,
+    available_tools: availableTools,
+    component_capabilities: componentCapabilities,
+  })
+
+  return result
+}

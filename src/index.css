@@ -1,0 +1,56 @@
+:root {
+  font-family: Aptos, 'Segoe UI Variable Text', 'Trebuchet MS', sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #eef5ff;
+  background: #0b1118;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+a,
+button,
+textarea {
+  font: inherit;
+}
+
+button {
+  appearance: none;
+}
+
+textarea:focus,
+button:focus,
+a:focus {
+  outline: 2px solid #6fc8ff;
+  outline-offset: 2px;
+}
+
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: Aptos Display, 'Segoe UI Variable Display', 'Arial Nova', sans-serif;
+  line-height: 1.05;
+}
+
+#root {
+  min-height: 100vh;
+}
