@@ -109,7 +109,8 @@ describe('executeHeuristicAgentTurn', () => {
     expect(response.suggestions.length).toBeGreaterThanOrEqual(2)
     expect(response.suggestions.length).toBeLessThanOrEqual(5)
     expect(response.suggestions.some((suggestion) => /sedan/i.test(suggestion))).toBe(false)
-    expect(response.suggestions.some((suggestion) => suggestion.includes('Compare VENUE and SANTA FE'))).toBe(true)
+    expect(response.suggestions.some((suggestion) => suggestion.includes('Compare TUCSON and SANTA FE'))).toBe(true)
+    expect(response.suggestions.some((suggestion) => suggestion.includes('Compare VENUE and SANTA FE'))).toBe(false)
 
     const priceSuggestion = response.suggestions.find((suggestion) => /under \$/i.test(suggestion))
     expect(priceSuggestion).toBeDefined()

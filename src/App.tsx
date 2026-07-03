@@ -303,7 +303,7 @@ function App() {
         suggestionVehicles,
         projectedState.active_filters.body_style,
       )
-      setFollowUpSuggestions(response.suggestions)
+      setFollowUpSuggestions(Array.isArray(response.suggestions) && response.suggestions.length > 0 ? response.suggestions : quickPrompts)
       if (apiStatus.state !== 'ready') {
         setApiStatus({ state: 'ready', provider: 'api', documentCount: 0 })
       }

@@ -37,6 +37,29 @@ const extractThreshold = (vehiclesToUse: Vehicle[]) => {
   return Math.min(max, Math.max(min, rounded))
 }
 
+const pickComparisonPair = (vehiclesToUse: Vehicle[]) => {
+  if (vehiclesToUse.length < 2) {
+    return vehiclesToUse
+  }
+
+  const vehiclesByPrice = [...vehiclesToUse].sort((left, right) => left.msrp - right.msrp)
+  let bestPair: Vehicle[] = [vehiclesByPrice[0]!, vehiclesByPrice[1]!]
+  let bestRelativeGap = Number.POSITIVE_INFINITY
+
+  for (let index = 0; index < vehiclesByPrice.length - 1; index += 1) {
+    const current = vehiclesByPrice[index]!
+    const next = vehiclesByPrice[index + 1]!
+    const relativeGap = Math.abs(next.msrp - current.msrp) / Math.max(Math.min(current.msrp, next.msrp), 1)
+
+    if (relativeGap < bestRelativeGap) {
+      bestRelativeGap = relativeGap
+      bestPair = [current, next]
+    }
+  }
+
+  return unique(bestPair)
+}
+
 const inferCategory = (category: string | undefined, vehiclesToUse: Vehicle[]) => {
   if (category) {
     return category
@@ -91,7 +114,7 @@ const getBuilderFacts = ({ category, vehicles: resultVehicles, filters }: Sugges
     vehicles: resultVehicles,
     cheapest: vehiclesByPrice[0],
     priciest: vehiclesByPrice.at(-1),
-    comparePair: unique([vehiclesByPrice[0], vehiclesByPrice.at(-1)].filter(Boolean) as Vehicle[]),
+    comparePair: pickComparisonPair(resultVehicles),
     priceThreshold: extractThreshold(resultVehicles),
     hasHybrid: resultVehicles.some((vehicle) => /hybrid/i.test(vehicle.powertrain)),
     hasElectric: resultVehicles.some((vehicle) => /electric|ev/i.test(vehicle.powertrain)),

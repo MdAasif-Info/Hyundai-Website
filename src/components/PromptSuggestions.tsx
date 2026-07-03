@@ -6,11 +6,13 @@ type PromptSuggestionsProps = {
 }
 
 function PromptSuggestionsComponent({ prompts, onSelect }: PromptSuggestionsProps) {
+  const safePrompts = Array.isArray(prompts) ? prompts : []
+
   return (
     <section className="suggestions-block" aria-label="Prompt suggestions">
       <p className="eyebrow">Suggestions:</p>
       <div className="prompt-list">
-        {prompts.map((prompt) => (
+        {safePrompts.map((prompt) => (
           <button key={prompt} type="button" onClick={() => onSelect(prompt)}>
             {prompt}
           </button>
