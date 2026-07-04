@@ -1,10 +1,9 @@
-﻿import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
-import { ConceptVehicleCard } from './components/ConceptVehicleCard'
-import { HeroVideo } from './components/HeroVideo'
+import { BrowseExperience } from './components/BrowseExperience'
 import { PromptSuggestions } from './components/PromptSuggestions'
-import { VehicleCard } from './components/VehicleCard'
 import {
   categories,
   chatIntro,
@@ -21,6 +20,7 @@ import {
   type RemoteSearchHit,
 } from './lib/searchApi'
 import { applyUiAction, deriveVisibleVehicles, initialUiState } from './lib/uiState'
+import { VehicleDetailPage } from './pages/VehicleDetailPage'
 import type { AgentMessage, AgentTurnInputSource, AgentUsage, UIAction, UIState } from '../shared/agent'
 
 type ApiStatus =
@@ -94,7 +94,7 @@ const formatVehicleSuggestionReply = (
     .slice(0, 4)
     .map(
       (vehicle) =>
-        `- ${vehicle.model} ┬╖ $${vehicle.msrp.toLocaleString()} ┬╖ ${getVehicleCollectionLabel(vehicle, preferredCollection)}`,
+        `- ${vehicle.model} · $${vehicle.msrp.toLocaleString()} · ${getVehicleCollectionLabel(vehicle, preferredCollection)}`,
     )
     .join('\n')
 
@@ -110,6 +110,8 @@ const formatVehicleSuggestionReply = (
 }
 
 function App() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [uiState, setUiState] = useState<UIState>(initialUiState)
   const [messages, setMessages] = useState<AgentMessage[]>(initialMessages)
   const [followUpSuggestions, setFollowUpSuggestions] = useState<string[]>(quickPrompts)
@@ -149,6 +151,7 @@ function App() {
   const activeCategory = uiState.active_filters.body_style
   const isFutureVehiclesView = activeCategory === 'Future Vehicles'
   const vehicleViewTitle = activeCategory ?? (showVehicleView ? 'Filtered vehicles' : 'Featured vehicles')
+  const isDetailRoute = location.pathname.startsWith('/vehicles/')
 
   useEffect(() => {
     window.localStorage.setItem(CHAT_PANEL_STORAGE_KEY, String(isChatCollapsed))
@@ -247,6 +250,10 @@ function App() {
   }, [uiState, comparisonVehicles.length])
 
   const dispatchAction = (uiAction: UIAction | null) => {
+    if (isDetailRoute && uiAction) {
+      navigate('/')
+    }
+
     if (uiAction?.type === 'compare_vehicles') {
       pendingScrollTargetRef.current = 'comparison'
     } else if (
@@ -382,81 +389,29 @@ function App() {
       </header>
 
       <main className="layout">
-        <section className={`experience-panel ${!showVehicleView ? 'experience-panel--home' : ''}`}>
-          {!showVehicleView ? (
-            <section className="hero-home hero-home--expanded">
-              <HeroVideo videoUrl={HYUNDAI_HERO_VIDEO} posterUrl={HYUNDAI_HERO_POSTER} />
-              <div className="hero-overlay" />
-
-              <div className="hero-content">
-                <p className="eyebrow">Official Hyundai lineup</p>
-                <h1>Cars, SUVs and EVs made simple.</h1>
-                <p className="hero-copy">
-                  Browse the lineup, then ask HeyHyundai to narrow the page by body style, budget,
-                  powertrain or comparison intent.
-                </p>
-              </div>
-            </section>
-          ) : (
-            <>
-              <div className="section-heading section-heading--vehicle-view">
-                <div>
-                  <p className="eyebrow">Vehicle lineup</p>
-                  <h2>{vehicleViewTitle}</h2>
-                </div>
-              </div>
-
-              <section className="vehicle-section" ref={vehicleSectionRef}>
-                <section
-                  className={`vehicle-grid ${isFutureVehiclesView ? 'vehicle-grid--concepts' : ''}`}
-                  aria-label="Visible vehicles"
-                >
-                  {visibleVehicles.map((vehicle) => (
-                    isFutureVehiclesView ? (
-                      <ConceptVehicleCard key={vehicle.id} vehicle={vehicle} />
-                    ) : (
-                      <VehicleCard
-                        key={vehicle.id}
-                        vehicle={vehicle}
-                        highlighted={uiState.highlighted_vehicle_id === vehicle.id}
-                      />
-                    )
-                  ))}
-                </section>
-              </section>
-            </>
-          )}
-
-          {uiState.open_modal === 'comparison' && comparisonVehicles.length > 0 ? (
-            <section className="comparison-panel" aria-label="Comparison view" ref={comparisonSectionRef}>
-              <div className="comparison-header">
-                <div>
-                  <p className="eyebrow">Comparison View</p>
-                  <h3>{comparisonVehicles.map((vehicle) => vehicle.model).join(' vs ')}</h3>
-                </div>
-                <button type="button" onClick={() => setUiState((current) => ({ ...current, open_modal: null }))}>
-                  Close
-                </button>
-              </div>
-              <div className="comparison-grid">
-                {comparisonVehicles.map((vehicle) => (
-                  <div className="comparison-column" key={vehicle.id}>
-                    <div className="comparison-visual" style={{ background: vehicle.color }}>
-                      {vehicle.sourceImageUrl ? (
-                        <img className="comparison-image" src={vehicle.sourceImageUrl} alt={`${vehicle.year} ${vehicle.model}`} />
-                      ) : (
-                        <div className="vehicle-silhouette" />
-                      )}
-                    </div>
-                    <strong>{vehicle.model}</strong>
-                    <span>{vehicle.powertrain}</span>
-                    <span>${vehicle.msrp.toLocaleString()} MSRP</span>
-                    <span>{vehicle.blurb}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
+        <section className={`experience-panel ${!showVehicleView && !isDetailRoute ? 'experience-panel--home' : ''}`}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <BrowseExperience
+                  showVehicleView={showVehicleView}
+                  isFutureVehiclesView={isFutureVehiclesView}
+                  vehicleViewTitle={vehicleViewTitle}
+                  visibleVehicles={visibleVehicles}
+                  comparisonVehicles={comparisonVehicles}
+                  highlightedVehicleId={uiState.highlighted_vehicle_id}
+                  openModal={uiState.open_modal}
+                  vehicleSectionRef={vehicleSectionRef}
+                  comparisonSectionRef={comparisonSectionRef}
+                  onCloseComparison={() => setUiState((current) => ({ ...current, open_modal: null }))}
+                  homeHeroVideoUrl={HYUNDAI_HERO_VIDEO}
+                  homeHeroPosterUrl={HYUNDAI_HERO_POSTER}
+                />
+              }
+            />
+            <Route path="/vehicles/:id" element={<VehicleDetailPage vehicles={vehicles} />} />
+          </Routes>
         </section>
 
         <aside className={`chat-panel ${isChatCollapsed ? 'collapsed' : 'expanded'}`} aria-label="HeyHyundai chatbot clone">
@@ -542,12 +497,12 @@ function App() {
                 {remotePreview
                   ? remotePreview.hits.map((hit) => (
                       <li key={hit.id}>
-                        {hit.model} ┬╖ ${hit.msrp.toLocaleString()} ┬╖ {getVehicleCollectionLabel(hit, activeCategory)}
+                        {hit.model} · ${hit.msrp.toLocaleString()} · {getVehicleCollectionLabel(hit, activeCategory)}
                       </li>
                     ))
                   : previewAnswer.hits.map((hit) => (
                       <li key={hit.vehicle.id}>
-                        {hit.vehicle.model} ┬╖ ${hit.vehicle.msrp.toLocaleString()} ┬╖{' '}
+                        {hit.vehicle.model} · ${hit.vehicle.msrp.toLocaleString()} ·{' '}
                         {getVehicleCollectionLabel(hit.vehicle, activeCategory)}
                       </li>
                     ))}

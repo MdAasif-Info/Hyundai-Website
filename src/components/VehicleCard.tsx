@@ -1,5 +1,6 @@
 import { Info } from 'lucide-react'
 import { memo } from 'react'
+import { Link } from 'react-router-dom'
 import type { Vehicle } from '../data/hyundaiData'
 
 type VehicleCardProps = {
@@ -14,9 +15,9 @@ function VehicleCardComponent({ vehicle, highlighted }: VehicleCardProps) {
         <p className="vehicle-year">{vehicle.year}</p>
 
         <h3 className="vehicle-model">
-          <a href={vehicle.href} target="_blank" rel="noreferrer">
+          <Link to={`/vehicles/${vehicle.id}`}>
             {vehicle.model}
-          </a>
+          </Link>
         </h3>
 
         <p className="vehicle-msrp">
@@ -48,12 +49,12 @@ function VehicleCardComponent({ vehicle, highlighted }: VehicleCardProps) {
       </div>
 
       <div className="vehicle-actions vehicle-actions--strip">
-        <a href={vehicle.href} target="_blank" rel="noreferrer">
+        <Link to={`/vehicles/${vehicle.id}`}>
           Build
-        </a>
-        <a href={vehicle.href} target="_blank" rel="noreferrer">
+        </Link>
+        <Link to={`/vehicles/${vehicle.id}`}>
           Search Inventory
-        </a>
+        </Link>
       </div>
     </article>
   )

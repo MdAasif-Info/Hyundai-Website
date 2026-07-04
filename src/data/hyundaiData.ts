@@ -17,6 +17,16 @@ export type Vehicle = {
   href: string
   blurb: string
   color: string
+  tagline?: string
+  mpg?: string
+  horsepower?: number
+  seating?: number
+  cargoVolume?: string
+  drivetrain?: string
+  heroVideoUrl?: string
+  heroPosterUrl?: string
+  awards?: Array<{ title: string; description: string }>
+  faqs?: Array<{ question: string; answer: string }>
   sourceImageUrl?: string
 }
 
@@ -70,6 +80,12 @@ export const chatIntro = {
     'By messaging HeyHyundai, you are talking to an AI assistant. Responses should be reviewed before use in a live sales flow.',
   welcome: 'Welcome to HeyHyundai. Ask for a body style, budget, or powertrain and the page will adjust for you.',
 }
+
+const PALISADE_HERO_VIDEO =
+  'https://s7d1.scene7.com/is/content/hyundai/2026-fifa-hp-palisade-atlas-PROFILE-16x9-v2-0x720-2500k'
+
+const PALISADE_HERO_POSTER =
+  'https://s7d1.scene7.com/is/image/hyundai/2026-FIFA-hp-desktop-poster-16x9-v2?wid=1600&hei=900&fmt=webp&fit=constrain,1'
 
 export const vehicles: Vehicle[] = [
   {
@@ -264,6 +280,8 @@ export const vehicles: Vehicle[] = [
     href: 'https://www.hyundaiusa.com/us/en/vehicles/palisade',
     blurb: 'Large three-row SUV focused on comfort, space, and higher-end family utility.',
     color: 'linear-gradient(135deg, #696c63 0%, #d0d3c5 50%, #45483f 100%)',
+    heroVideoUrl: PALISADE_HERO_VIDEO,
+    heroPosterUrl: PALISADE_HERO_POSTER,
     sourceImageUrl:
       'https://s7d1.scene7.com/is/image/hyundai/2026-palisade-hev-calligraphy-fwd-robust-emerald-global-nav?qlt=85&hei=600&fmt=webp-alpha',
   },
