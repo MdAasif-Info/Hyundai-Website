@@ -151,6 +151,7 @@ const toVehicle = (row: VehicleRow): SearchResult => {
     id: row.id,
     year: row.year,
     model: row.model,
+    baseModelId: seedVehicle?.baseModelId ?? row.id,
     category: row.category,
     collections: seedVehicle?.collections ?? [row.category],
     powertrain: row.powertrain,

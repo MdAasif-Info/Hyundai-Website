@@ -36,6 +36,7 @@ describe('executeHeuristicAgentTurn', () => {
         id: 'venue-2026',
         year: 2026,
         model: 'VENUE',
+        baseModelId: 'venue',
         category: 'SUVs',
         collections: ['SUVs'],
         powertrain: 'Subcompact SUV',
@@ -52,6 +53,7 @@ describe('executeHeuristicAgentTurn', () => {
         id: 'tucson-2026',
         year: 2026,
         model: 'TUCSON',
+        baseModelId: 'tucson',
         category: 'Hybrid and EV',
         collections: ['SUVs'],
         powertrain: 'Gas SUV',
@@ -68,6 +70,7 @@ describe('executeHeuristicAgentTurn', () => {
         id: 'santa-fe-2026',
         year: 2026,
         model: 'SANTA FE',
+        baseModelId: 'santa-fe',
         category: 'Hybrid and EV',
         collections: ['SUVs'],
         powertrain: 'Three-row SUV',
@@ -148,6 +151,90 @@ describe('executeHeuristicAgentTurn', () => {
     })
     expect(response.response).toContain('PALISADE Hybrid')
     expect(response.response).toContain('TUCSON Plug-in Hybrid')
+  })
+
+  it('navigates to a single matched vehicle detail page when navigate is available', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'Show me the Tucson Hybrid',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'view_vehicle_detail',
+      vehicle_ids: ['tucson-hybrid-2026'],
+      route: '/vehicles/tucson-hybrid-2026',
+    })
+    expect(response.ui_action).toEqual({
+      type: 'navigate',
+      url: '/vehicles/tucson-hybrid-2026',
+    })
+    expect(response.response).toContain('Opening 2026 TUCSON Hybrid.')
+  })
+
+  it('keeps an exact vehicle plus budget prompt in filtered-list mode instead of dropping the price constraint', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'Show me the Tucson under $30k',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'find_vehicles',
+      filters: {
+        price_max: 30000,
+        ids: ['tucson-2026'],
+      },
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: {
+        price_max: 30000,
+        ids: ['tucson-2026'],
+      },
+    })
+    expect(response.response).toContain('TUCSON')
+    expect(response.response).toContain('under $30,000')
+  })
+
+  it('keeps an exact vehicle plus fuel constraint in filtered-list mode instead of routing to detail', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'Show me the Tucson gas',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'find_vehicles',
+      filters: {
+        fuel: 'Gas',
+        ids: ['tucson-2026'],
+      },
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: {
+        fuel: 'Gas',
+        ids: ['tucson-2026'],
+      },
+    })
+    expect(response.response).toContain('TUCSON')
+    expect(response.response).toContain('gas')
+  })
+
+  it('routes Future Concepts back to the future-vehicles list instead of opening the standard vehicle detail page', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'Show me Future Concepts',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'find_vehicles',
+      filters: { body_style: 'Future Vehicles' },
+      route: '/us/en/future-vehicles',
+    })
+    expect(response.ui_action).toEqual({
+      type: 'navigate',
+      url: '/us/en/future-vehicles',
+    })
+    expect(response.response).toContain('Future Vehicles')
   })
 
   it('keeps SUV filter actions working when SQL retrieval is unavailable', async () => {

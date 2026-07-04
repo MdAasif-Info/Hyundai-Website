@@ -79,82 +79,94 @@ export const applyUiAction = (uiState: UIState, action: UIAction | null): UIStat
 
   switch (action.type) {
     case 'navigate': {
+      if (action.url.startsWith('/vehicles/')) {
+        const vehicleId = action.url.replace('/vehicles/', '')
+
+        return {
+          ...uiState,
+          current_page: action.url,
+          selected_vehicle: vehicleId,
+          highlighted_vehicle_id: vehicleId,
+          current_component: 'VehicleDetailPage',
+        }
+      }
+
       const bodyStyle = routeToBodyStyle[action.url]
       const activeFilters = bodyStyle ? { body_style: bodyStyle } : {}
-       return {
-         ...uiState,
-         current_page: action.url,
-         active_filters: activeFilters,
-         current_component: 'VehicleGrid',
-       }
-     }
-     case 'update_vehicle_filters':
-       if (
-         action.filters.body_style !== undefined &&
-         action.filters.fuel === undefined &&
-         action.filters.price_max === undefined &&
-         action.filters.ids === undefined
-       ) {
-         return {
-           ...uiState,
-           current_component: 'VehicleGrid',
-           active_filters: { body_style: action.filters.body_style },
-         }
-       }
+      return {
+        ...uiState,
+        current_page: action.url,
+        active_filters: activeFilters,
+        current_component: 'VehicleGrid',
+      }
+    }
+    case 'update_vehicle_filters':
+      if (
+        action.filters.body_style !== undefined &&
+        action.filters.fuel === undefined &&
+        action.filters.price_max === undefined &&
+        action.filters.ids === undefined
+      ) {
+        return {
+          ...uiState,
+          current_component: 'VehicleGrid',
+          active_filters: { body_style: action.filters.body_style },
+        }
+      }
 
-       return {
-         ...uiState,
-         current_component: 'VehicleGrid',
-         active_filters: {
-           ...uiState.active_filters,
-           ...action.filters,
-         },
-       }
-     case 'compare_vehicles':
-       return {
-         ...uiState,
-         comparison_vehicle_ids: action.vehicle_ids,
-         open_modal: 'comparison',
-         current_component: 'ComparisonComponent',
-         visible_components: [...new Set([...uiState.visible_components, 'ComparisonComponent'])],
-       }
-     case 'open_modal':
-       return {
-         ...uiState,
-         open_modal: action.name,
-         current_component: action.name === 'comparison' ? 'ComparisonComponent' : uiState.current_component,
-         visible_components:
-           action.name === 'comparison'
-             ? [...new Set([...uiState.visible_components, 'ComparisonComponent'])]
-             : uiState.visible_components,
-       }
-     case 'scroll_to_component':
-       return {
-         ...uiState,
-         current_component: action.id,
-       }
-     case 'highlight_vehicle':
-       return {
-         ...uiState,
-         highlighted_vehicle_id: action.id,
-         selected_vehicle: action.id,
-         current_component: 'VehicleGrid',
-       }
-     case 'search_vehicle':
-       return {
-         ...uiState,
-         current_component: 'VehicleGrid',
-       }
-     case 'clear_filters':
-       return {
-         ...uiState,
-         active_filters: {},
-         highlighted_vehicle_id: null,
-       }
-     case 'sort_vehicles':
-       return {
-         ...uiState,
-         sort_option: action.option,
-       }
-   }
- }
+      return {
+        ...uiState,
+        current_component: 'VehicleGrid',
+        active_filters: {
+          ...uiState.active_filters,
+          ...action.filters,
+        },
+      }
+    case 'compare_vehicles':
+      return {
+        ...uiState,
+        comparison_vehicle_ids: action.vehicle_ids,
+        open_modal: 'comparison',
+        current_component: 'ComparisonComponent',
+        visible_components: [...new Set([...uiState.visible_components, 'ComparisonComponent'])],
+      }
+    case 'open_modal':
+      return {
+        ...uiState,
+        open_modal: action.name,
+        current_component: action.name === 'comparison' ? 'ComparisonComponent' : uiState.current_component,
+        visible_components:
+          action.name === 'comparison'
+            ? [...new Set([...uiState.visible_components, 'ComparisonComponent'])]
+            : uiState.visible_components,
+      }
+    case 'scroll_to_component':
+      return {
+        ...uiState,
+        current_component: action.id,
+      }
+    case 'highlight_vehicle':
+      return {
+        ...uiState,
+        highlighted_vehicle_id: action.id,
+        selected_vehicle: action.id,
+        current_component: 'VehicleGrid',
+      }
+    case 'search_vehicle':
+      return {
+        ...uiState,
+        current_component: 'VehicleGrid',
+      }
+    case 'clear_filters':
+      return {
+        ...uiState,
+        active_filters: {},
+        highlighted_vehicle_id: null,
+      }
+    case 'sort_vehicles':
+      return {
+        ...uiState,
+        sort_option: action.option,
+      }
+  }
+}

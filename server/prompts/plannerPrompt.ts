@@ -101,6 +101,8 @@ User: "Under $40k" (SUVs already shown) → update_vehicle_filters(filters={pric
 User: "Which one is best for a family?" (SUV grid shown, tool memory has candidate IDs) →
   searchKnowledge(query="best for a family", candidate_vehicle_ids=<cached ids>) →
   highlight_vehicle or a text response citing the top match.
+User: "Show me the Tucson Hybrid" → if navigate is available, navigate(url="/vehicles/tucson-hybrid-2026")
+  so the user lands on that vehicle's detail page instead of only highlighting it in the grid.
 User: "Compare the cheapest two" (grid with cached results) → no new retrieval call — sort
   cached results by price client-side reasoning, then compare_vehicles(vehicle_ids=[...]).
 `.trim();

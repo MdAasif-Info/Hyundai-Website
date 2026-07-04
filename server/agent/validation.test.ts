@@ -29,6 +29,18 @@ describe('validateUiAction', () => {
     expect(validation.errors).toContain('Fuel filter Diesel is not allowed.')
   })
 
+  it('accepts valid detail-page navigation routes', () => {
+    const validation = validateUiAction(
+      {
+        type: 'navigate',
+        url: '/vehicles/tucson-hybrid-2026',
+      },
+      baseUiState,
+    )
+
+    expect(validation.status).toBe('passed')
+  })
+
   it('fails actions not supported by visible components', () => {
     const validation = validateUiAction(
       {

@@ -61,6 +61,47 @@ const buildFilterResponse = (filters: FilterState) => {
   return `Showing Hyundai ${phrases.join(' ')} vehicles.`
 }
 
+const buildConstrainedVehicleResponse = (vehicle: { year: number; model: string }, filters: FilterState) => {
+  const phrases: string[] = []
+  if (filters.body_style) {
+    phrases.push(filters.body_style)
+  }
+  if (filters.price_max !== undefined) {
+    phrases.push(`under $${filters.price_max.toLocaleString()}`)
+  }
+  if (filters.fuel) {
+    phrases.push(filters.fuel.toLowerCase())
+  }
+
+  if (phrases.length === 0) {
+    return `Showing results for ${vehicle.year} ${vehicle.model}.`
+  }
+
+  return `Showing results for ${vehicle.year} ${vehicle.model} ${phrases.join(' ')}.`
+}
+
+const hasAdditionalParsedConstraint = (
+  context: PlanningContext,
+  vehicle: { model: string; category: string },
+) => {
+  if (context.priceMax !== undefined) {
+    return true
+  }
+
+  if (context.category && context.category !== vehicle.category) {
+    return true
+  }
+
+  if (context.fuel) {
+    const normalizedModel = vehicle.model.toLowerCase()
+    if (!normalizedModel.includes(context.fuel.toLowerCase())) {
+      return true
+    }
+  }
+
+  return false
+}
+
 const buildFilterSet = (context: PlanningContext): FilterState => {
   const filters: FilterState = context.category
     ? { body_style: context.category }
@@ -146,6 +187,16 @@ const planFilterAction = async (context: PlanningContext) => {
   const isPureCategoryNavigation =
     context.category && context.priceMax === undefined && context.fuel === undefined
 
+  const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
+  const singleVehicleMatch = vehicleMatches.length === 1 ? vehicleMatches[0] : null
+  const hasExtraConstraint = singleVehicleMatch
+    ? hasAdditionalParsedConstraint(context, singleVehicleMatch)
+    : false
+
+  if (singleVehicleMatch && hasExtraConstraint) {
+    filters.ids = [singleVehicleMatch.id]
+  }
+
   if (/show|find|browse/i.test(context.normalized) && isPureCategoryNavigation && canUse(context.availableTools, 'navigate')) {
     const route = getRouteForCategory(context.category as NonNullable<typeof context.category>)
     return {
@@ -158,17 +209,35 @@ const planFilterAction = async (context: PlanningContext) => {
   return {
     intent: { type: 'find_vehicles', filters },
     uiAction: { type: 'update_vehicle_filters', filters } as const,
-    responseText: buildFilterResponse(filters),
+    responseText: singleVehicleMatch && hasExtraConstraint
+      ? buildConstrainedVehicleResponse(singleVehicleMatch, filters)
+      : buildFilterResponse(filters),
   }
 }
 
 const planHighlight = (context: PlanningContext) => {
   const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
-  if (vehicleMatches.length !== 1 || !canUse(context.availableTools, 'highlight_vehicle')) {
+  if (vehicleMatches.length !== 1) {
     return null
   }
 
   const vehicle = vehicleMatches[0]
+  if (vehicle.category === 'Future Vehicles' || hasAdditionalParsedConstraint(context, vehicle)) {
+    return null
+  }
+
+  if (canUse(context.availableTools, 'navigate')) {
+    return {
+      intent: { type: 'view_vehicle_detail', vehicle_ids: [vehicle.id], route: `/vehicles/${vehicle.id}` },
+      uiAction: { type: 'navigate', url: `/vehicles/${vehicle.id}` } as const,
+      responseText: `Opening ${vehicle.year} ${vehicle.model}.`,
+    }
+  }
+
+  if (!canUse(context.availableTools, 'highlight_vehicle')) {
+    return null
+  }
+
   return {
     intent: { type: 'highlight_vehicle', vehicle_ids: [vehicle.id] },
     uiAction: { type: 'highlight_vehicle', id: vehicle.id } as const,
@@ -297,8 +366,8 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     planClearFilters(context) ??
     planComparison(context) ??
     planSort(context) ??
-    (await planFilterAction(context)) ??
     planHighlight(context) ??
+    (await planFilterAction(context)) ??
     (await planSubjective(context))
 
   if (plannedAction) {

@@ -17,6 +17,7 @@ export const validRoutes = new Set<string>([
   '/us/en/performance',
   '/us/en/future-vehicles',
   '/us/en/vehicles',
+  ...vehicles.map((vehicle) => `/vehicles/${vehicle.id}`),
 ])
 
 export const vehicleIds = new Set(vehicles.map((vehicle) => vehicle.id))

@@ -43,6 +43,18 @@ describe('applyUiAction', () => {
     expect(nextState.current_component).toBe('VehicleGrid')
   })
 
+  it('applies vehicle-detail navigation by selecting the vehicle and switching the current component', () => {
+    const nextState = applyUiAction(initialUiState, {
+      type: 'navigate',
+      url: '/vehicles/tucson-2026',
+    })
+
+    expect(nextState.current_page).toBe('/vehicles/tucson-2026')
+    expect(nextState.selected_vehicle).toBe('tucson-2026')
+    expect(nextState.highlighted_vehicle_id).toBe('tucson-2026')
+    expect(nextState.current_component).toBe('VehicleDetailPage')
+  })
+
   it('opens comparison modal and tracks comparison vehicles', () => {
     const nextState = applyUiAction(initialUiState, {
       type: 'compare_vehicles',

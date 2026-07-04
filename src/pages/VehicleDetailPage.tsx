@@ -13,12 +13,11 @@ type DetailItem = {
 
 const formatCurrency = (value: number) => `$${value.toLocaleString()}`
 
-const normalizeVariantBase = (model: string) =>
-  model
-    .replace(/\s+Plug-in Hybrid$/i, '')
-    .replace(/\s+Hybrid$/i, '')
-    .replace(/\s+N$/i, '')
-    .trim()
+const formatBaseModelLabel = (baseModelId: string) =>
+  baseModelId
+    .split('-')
+    .map((segment) => (Number.isNaN(Number(segment)) ? segment.toUpperCase() : segment))
+    .join(' ')
 
 const buildHeroStats = (vehicle: Vehicle): DetailItem[] => {
   const stats: DetailItem[] = []
@@ -76,9 +75,9 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
 
   const heroStats = buildHeroStats(vehicle)
   const keySpecs = buildKeySpecs(vehicle)
-  const baseModel = normalizeVariantBase(vehicle.model)
+  const baseModel = vehicle.baseModelId
   const variants = vehicles
-    .filter((entry) => normalizeVariantBase(entry.model) === baseModel)
+    .filter((entry) => entry.baseModelId === baseModel)
     .sort((left, right) => left.msrp - right.msrp)
 
   return (
@@ -137,7 +136,7 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Variants</p>
-              <h2>{baseModel} family</h2>
+              <h2>{formatBaseModelLabel(baseModel)} family</h2>
             </div>
           </div>
           <div className="variant-row" aria-label="Related variants">
