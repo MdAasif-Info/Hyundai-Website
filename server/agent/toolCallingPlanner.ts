@@ -1,6 +1,7 @@
 import { vehicles } from '../../src/data/hyundaiData.ts'
-import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, ToolMemory, ToolName, UIAction } from '../../shared/agent.js'
+import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction } from '../../shared/agent.js'
 import { getConfig } from '../config.js'
+import { estimateModelCostUsd } from '../config/modelPricing.js'
 import { getCurrentComponentActions, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
 import { searchVehicles as searchSemanticVehicles, searchVehiclesSql } from '../storage.js'
@@ -37,6 +38,12 @@ type OpenAIResponse = {
     message: OpenAIMessage
     finish_reason: string
   }>
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    input_tokens?: number
+    output_tokens?: number
+  }
 }
 
 type FinalAnswer = {
@@ -51,6 +58,7 @@ type ToolExecutionContext = {
   retrieval: AgentTurnResponse['retrieval']
   proposedAction: UIAction | null
   validation: AgentTurnResponse['validation']
+  usage: AgentUsage
   toolMemory: ToolMemory | null
 }
 
@@ -66,8 +74,21 @@ const buildValidation = (status: AgentTurnResponse['validation']['status'], erro
 const parseArguments = (value: string) => JSON.parse(value) as Record<string, unknown>
 const readString = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback)
 const readNumber = (value: unknown, fallback: number) => (typeof value === 'number' ? value : fallback)
+const readOptionalNumber = (value: unknown) => (typeof value === 'number' ? value : null)
 const readStringArray = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+
+const accumulateUsage = (usage: NonNullable<OpenAIResponse['usage']> | undefined, current: AgentUsage) => {
+  const inputTokens = readOptionalNumber(usage?.prompt_tokens) ?? readOptionalNumber(usage?.input_tokens)
+  const outputTokens = readOptionalNumber(usage?.completion_tokens) ?? readOptionalNumber(usage?.output_tokens)
+
+  return {
+    planner: current.planner,
+    input_tokens: inputTokens === null ? current.input_tokens : (current.input_tokens ?? 0) + inputTokens,
+    output_tokens: outputTokens === null ? current.output_tokens : (current.output_tokens ?? 0) + outputTokens,
+    estimated_cost_usd: null,
+  } satisfies AgentUsage
+}
 
 const hasOwnValues = (filters: PlannerFilterState) =>
   filters.body_style !== undefined ||
@@ -327,6 +348,12 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     retrieval,
     proposedAction: null,
     validation: buildValidation('passed', [], 0),
+    usage: {
+      planner: 'openai',
+      input_tokens: null,
+      output_tokens: null,
+      estimated_cost_usd: null,
+    },
     toolMemory: sessionToolMemory,
   }
 
@@ -347,6 +374,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
 
   for (let step = 0; step < config.plannerMaxIterations; step += 1) {
     const completion = await createCompletion(messages, availableActions)
+    executionContext.usage = accumulateUsage(completion.usage, executionContext.usage)
     const message = completion.choices[0]?.message
     if (!message) {
       throw new Error('Planner response did not include a message')
@@ -364,12 +392,22 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     throw new Error('Planner did not produce a final answer within the configured tool loop limit')
   }
 
+  executionContext.usage = {
+    ...executionContext.usage,
+    estimated_cost_usd: estimateModelCostUsd(
+      config.plannerModel,
+      executionContext.usage.input_tokens,
+      executionContext.usage.output_tokens,
+    ),
+  }
+
   const result: AgentTurnResponse = {
     ok: true,
     intent: finalAnswer.intent,
     ui_action: executionContext.proposedAction,
     response: finalAnswer.response,
     suggestions: finalAnswer.suggestions,
+    usage: executionContext.usage,
     tools_called: toolsCalled,
     retrieval,
     validation: executionContext.validation,
@@ -386,6 +424,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
       ui_action: result.ui_action,
       validation: result.validation,
       response: result.response,
+      usage: result.usage,
       tool_memory: sessionToolMemory,
       available_actions: availableActions,
       component_capabilities: componentCapabilities,

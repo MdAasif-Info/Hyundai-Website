@@ -20,6 +20,13 @@ const buildResponse = (response: Omit<AgentTurnResponse, 'ok'>): AgentTurnRespon
   ...response,
 })
 
+const heuristicUsage: AgentTurnResponse['usage'] = {
+  planner: 'heuristic',
+  input_tokens: null,
+  output_tokens: null,
+  estimated_cost_usd: null,
+}
+
 const logTurn = (payload: Record<string, unknown>) => {
   console.log(JSON.stringify({ timestamp: new Date().toISOString(), planner: 'heuristic', ...payload }))
 }
@@ -202,6 +209,7 @@ const withValidation = (
   request: AgentTurnRequest,
   responseText: string,
   suggestions: string[],
+  usage: AgentTurnResponse['usage'],
   intent: AgentTurnResponse['intent'],
   toolsCalled: string[],
   retrieval: AgentTurnResponse['retrieval'],
@@ -213,6 +221,7 @@ const withValidation = (
       ui_action: uiAction,
       response: responseText,
       suggestions,
+      usage,
       tools_called: toolsCalled,
       retrieval,
       validation: firstValidation,
@@ -228,6 +237,7 @@ const withValidation = (
         ui_action: repairedAction,
         response: responseText,
         suggestions,
+        usage,
         tools_called: toolsCalled,
         retrieval,
         validation: {
@@ -244,6 +254,7 @@ const withValidation = (
     ui_action: null,
     response: responseText,
     suggestions,
+    usage,
     tools_called: toolsCalled,
     retrieval,
     validation: {
@@ -304,7 +315,7 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
   })
   const suggestions = buildFollowUpSuggestions(suggestionContext)
 
-  const result = withValidation(uiAction, request, responseText, suggestions, intent, toolsCalled, retrieval)
+  const result = withValidation(uiAction, request, responseText, suggestions, heuristicUsage, intent, toolsCalled, retrieval)
 
   logTurn({
     prompt,
@@ -314,6 +325,7 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     ui_action: result.ui_action,
     validation: result.validation,
     response: result.response,
+    usage: result.usage,
     available_tools: availableTools,
     component_capabilities: componentCapabilities,
   })

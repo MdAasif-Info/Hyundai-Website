@@ -1,4 +1,4 @@
-.app-shell {
+﻿.app-shell {
   --chat-panel-width: clamp(20.5rem, 24vw, 22rem);
   --chat-panel-gap: 1rem;
   --layout-chat-offset: 0px;
@@ -716,6 +716,11 @@
   justify-content: flex-start;
 }
 
+.message-stack {
+  display: grid;
+  gap: 0.24rem;
+}
+
 .message {
   max-width: 92%;
   padding: 0.62rem 0.78rem;
@@ -753,6 +758,31 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
+}
+
+.usage-disclosure {
+  font-size: 0.68rem;
+  color: #95a7bc;
+}
+
+.usage-disclosure summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.usage-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.usage-disclosure__content {
+  display: grid;
+  gap: 0.12rem;
+  margin-top: 0.2rem;
+}
+
+.usage-disclosure__content p {
+  margin: 0;
 }
 
 .thinking-dots {
@@ -961,7 +991,8 @@
 
 .chat-panel button:focus-visible,
 .chat-panel textarea:focus-visible,
-.prompt-list button:focus-visible {
+.prompt-list button:focus-visible,
+.usage-disclosure summary:focus-visible {
   outline: 2px solid rgba(84, 179, 255, 0.95);
   outline-offset: 2px;
 }

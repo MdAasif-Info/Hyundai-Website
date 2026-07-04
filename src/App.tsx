@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+﻿import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
 import './App.css'
 import { ConceptVehicleCard } from './components/ConceptVehicleCard'
@@ -21,7 +21,7 @@ import {
   type RemoteSearchHit,
 } from './lib/searchApi'
 import { applyUiAction, deriveVisibleVehicles, initialUiState } from './lib/uiState'
-import type { AgentMessage, AgentTurnInputSource, UIAction, UIState } from '../shared/agent'
+import type { AgentMessage, AgentTurnInputSource, AgentUsage, UIAction, UIState } from '../shared/agent'
 
 type ApiStatus =
   | { state: 'checking' }
@@ -33,13 +33,28 @@ const HYUNDAI_HERO_VIDEO =
   'https://s7d1.scene7.com/is/content/hyundai/2026-fifa-hp-palisade-atlas-PROFILE-16x9-v2-0x720-2500k'
 const HYUNDAI_HERO_POSTER =
   'https://s7d1.scene7.com/is/image/hyundai/2026-FIFA-hp-desktop-poster-16x9-v2?wid=1600&hei=900&fmt=webp&fit=constrain,1'
+const SHOW_USAGE_DEBUG = import.meta.env.VITE_SHOW_USAGE_DEBUG === 'true'
 
 const initialMessages: AgentMessage[] = [
   {
     role: 'assistant',
     content: chatIntro.welcome,
+    usage: {
+      planner: 'static',
+      input_tokens: null,
+      output_tokens: null,
+      estimated_cost_usd: null,
+    },
   },
 ]
+
+const formatEstimatedCost = (usage: AgentUsage | null | undefined) => {
+  if (!usage || usage.estimated_cost_usd === null) {
+    return usage?.planner === 'heuristic' ? 'No LLM call (heuristic)' : 'No LLM call'
+  }
+
+  return `$${usage.estimated_cost_usd.toFixed(4)}`
+}
 
 const findVehiclesByIds = (ids: string[]) =>
   ids
@@ -79,7 +94,7 @@ const formatVehicleSuggestionReply = (
     .slice(0, 4)
     .map(
       (vehicle) =>
-        `- ${vehicle.model} · $${vehicle.msrp.toLocaleString()} · ${getVehicleCollectionLabel(vehicle, preferredCollection)}`,
+        `- ${vehicle.model} ┬╖ $${vehicle.msrp.toLocaleString()} ┬╖ ${getVehicleCollectionLabel(vehicle, preferredCollection)}`,
     )
     .join('\n')
 
@@ -273,6 +288,7 @@ function App() {
 
     let content = ''
     let nextAction: UIAction | null = null
+    let responseUsage: AgentUsage | null = null
 
     try {
       const response = await fetchAgentTurn({
@@ -303,6 +319,7 @@ function App() {
         suggestionVehicles,
         projectedState.active_filters.body_style,
       )
+      responseUsage = response.usage
       setFollowUpSuggestions(Array.isArray(response.suggestions) && response.suggestions.length > 0 ? response.suggestions : quickPrompts)
       if (apiStatus.state !== 'ready') {
         setApiStatus({ state: 'ready', provider: 'api', documentCount: 0 })
@@ -318,10 +335,22 @@ function App() {
         )
         const message = error instanceof Error ? error.message : 'Agent request failed'
         content = `${content}\n\nFalling back to local retrieval because the agent API failed: ${message}`
+        responseUsage = {
+          planner: 'local_fallback',
+          input_tokens: null,
+          output_tokens: null,
+          estimated_cost_usd: null,
+        }
         setApiStatus({ state: 'offline', message })
       } catch {
         const message = error instanceof Error ? error.message : 'Agent request failed'
         content = `The planner request failed and local fallback also failed: ${message}`
+        responseUsage = {
+          planner: 'local_fallback',
+          input_tokens: null,
+          output_tokens: null,
+          estimated_cost_usd: null,
+        }
         setApiStatus({ state: 'offline', message })
       }
     }
@@ -329,7 +358,7 @@ function App() {
     setMessages((current) => [
       ...current,
       { role: 'user', content: question },
-      { role: 'assistant', content },
+      { role: 'assistant', content, usage: responseUsage },
     ])
     dispatchAction(nextAction)
     setInput('')
@@ -449,10 +478,23 @@ function App() {
             {messages.map((message, index) => (
               <div key={`${message.role}-${index}`}>
                 <div className={`message-row ${message.role}`}>
-                  <div
-                    className={`message ${message.role} message-animate ${index === 0 && message.role === 'assistant' ? 'welcome-bubble' : ''}`}
-                  >
-                    {message.content}
+                  <div className="message-stack">
+                    <div
+                      className={`message ${message.role} message-animate ${index === 0 && message.role === 'assistant' ? 'welcome-bubble' : ''}`}
+                    >
+                      {message.content}
+                    </div>
+                    {SHOW_USAGE_DEBUG && message.role === 'assistant' ? (
+                      <details className="usage-disclosure">
+                        <summary>Token usage</summary>
+                        <div className="usage-disclosure__content">
+                          <p>Planner used: {message.usage?.planner ?? 'unknown'}</p>
+                          <p>Input tokens: {message.usage?.input_tokens?.toLocaleString() ?? 'N/A'}</p>
+                          <p>Output tokens: {message.usage?.output_tokens?.toLocaleString() ?? 'N/A'}</p>
+                          <p>Estimated cost: {formatEstimatedCost(message.usage)}</p>
+                        </div>
+                      </details>
+                    ) : null}
                   </div>
                 </div>
                 {index === 0 && message.role === 'assistant' ? (
@@ -500,12 +542,12 @@ function App() {
                 {remotePreview
                   ? remotePreview.hits.map((hit) => (
                       <li key={hit.id}>
-                        {hit.model} · ${hit.msrp.toLocaleString()} · {getVehicleCollectionLabel(hit, activeCategory)}
+                        {hit.model} ┬╖ ${hit.msrp.toLocaleString()} ┬╖ {getVehicleCollectionLabel(hit, activeCategory)}
                       </li>
                     ))
                   : previewAnswer.hits.map((hit) => (
                       <li key={hit.vehicle.id}>
-                        {hit.vehicle.model} · ${hit.vehicle.msrp.toLocaleString()} ·{' '}
+                        {hit.vehicle.model} ┬╖ ${hit.vehicle.msrp.toLocaleString()} ┬╖{' '}
                         {getVehicleCollectionLabel(hit.vehicle, activeCategory)}
                       </li>
                     ))}

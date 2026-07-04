@@ -76,6 +76,7 @@ export type UIAction =
 export type AgentMessage = {
   role: 'user' | 'assistant'
   content: string
+  usage?: AgentUsage | null
 }
 
 export type AgentIntent = {
@@ -95,6 +96,13 @@ export type AgentValidation = {
 export type ToolMemory = {
   tool: string
   resultIds: string[]
+}
+
+export type AgentUsage = {
+  planner: 'heuristic' | 'openai' | string
+  input_tokens: number | null
+  output_tokens: number | null
+  estimated_cost_usd: number | null
 }
 
 export type AgentTurnInputSource =
@@ -120,6 +128,7 @@ export type AgentTurnResponse = {
   ui_action: UIAction | null
   response: string
   suggestions: string[]
+  usage: AgentUsage | null
   tools_called: string[]
   retrieval: {
     sql_vehicle_ids: string[]
