@@ -25,6 +25,8 @@ type RawRemoteSearchResponse = {
 export type ApiHealth = {
   ok: boolean
   provider: string
+  plannerProvider: string
+  plannerModel: string
   dimensions: number
   documentCount: number
 }

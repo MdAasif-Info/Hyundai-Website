@@ -96,5 +96,8 @@ app.post('/api/agent/turn', async (request, response) => {
 })
 
 app.listen(config.port, () => {
+  console.log('=== Hyundai Planner Configuration ===')
+  console.log(`PLANNER_PROVIDER=${config.plannerProvider}`)
+  console.log(`PLANNER_MODEL=${config.plannerModel}`)
   console.log(`Hyundai API listening on http://localhost:${config.port}`)
 })

@@ -269,6 +269,8 @@ export const getHealth = async () => {
     return {
       ok: true,
       provider: config.embeddingProvider,
+      plannerProvider: config.plannerProvider,
+      plannerModel: config.plannerModel,
       dimensions: config.embeddingDimensions,
       documentCount: Number(result.rows[0]?.count ?? '0'),
     }
@@ -276,6 +278,8 @@ export const getHealth = async () => {
     return {
       ok: true,
       provider: 'local-catalog',
+      plannerProvider: config.plannerProvider,
+      plannerModel: config.plannerModel,
       dimensions: 0,
       documentCount: vehicles.length,
     }
