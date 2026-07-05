@@ -2,13 +2,18 @@ import { vehicles } from '../../src/data/hyundaiData.ts'
 import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction } from '../../shared/agent.js'
 import { getConfig } from '../config.js'
 import { estimateModelCostUsd } from '../config/modelPricing.js'
-import { getCurrentComponentActions, getVisibleComponentCapabilities } from './registry.js'
+import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
 import { searchVehicles as searchSemanticVehicles, searchVehiclesSql } from '../storage.js'
 import { getPlannerToolSchemas } from '../planner/toolSchemas.js'
 import { buildPlannerSystemPrompt } from '../prompts/plannerPrompt.js'
 import { rerankCandidateIds } from '../retrieval/candidateReranker.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
+import {
+  analyzeExactVehiclePrompt,
+  buildConstrainedVehicleResponse,
+  resolveComparisonVehicleMatches,
+} from './deterministicPromptIntents.js'
 
 type PlannerToolCallName = ToolName | 'submit_final_answer'
 type PlannerUiActionToolName = UIAction['type']
@@ -70,6 +75,75 @@ const buildValidation = (status: AgentTurnResponse['validation']['status'], erro
   errors,
   retries,
 })
+
+const buildDeterministicResponse = ({
+  prompt,
+  availableActions,
+  componentCapabilities,
+  intent,
+  uiAction,
+  response,
+  vehiclesForSuggestions,
+  suggestionCategory,
+  suggestionFilters,
+  retrievalIds,
+}: {
+  prompt: string
+  availableActions: ToolName[]
+  componentCapabilities: ReturnType<typeof getVisibleComponentCapabilities>
+  intent: AgentIntent
+  uiAction: UIAction
+  response: string
+  vehiclesForSuggestions: typeof vehicles
+  suggestionCategory?: string
+  suggestionFilters?: PlannerFilterState
+  retrievalIds: string[]
+}): AgentTurnResponse => {
+  const result: AgentTurnResponse = {
+    ok: true,
+    intent,
+    ui_action: uiAction,
+    response,
+    suggestions: buildFollowUpSuggestions({
+      category: suggestionCategory,
+      filters: suggestionFilters,
+      vehicles: vehiclesForSuggestions,
+    }),
+    usage: {
+      planner: 'openai',
+      input_tokens: null,
+      output_tokens: null,
+      estimated_cost_usd: null,
+    },
+    tools_called: [],
+    retrieval: {
+      sql_vehicle_ids: retrievalIds,
+      semantic_vehicle_ids: [],
+    },
+    validation: buildValidation('passed', [], 0),
+  }
+
+  console.log(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      planner: 'openai',
+      prompt,
+      intent: result.intent,
+      tools_called: result.tools_called,
+      retrieval: result.retrieval,
+      ui_action: result.ui_action,
+      validation: result.validation,
+      response: result.response,
+      usage: result.usage,
+      tool_memory: sessionToolMemory,
+      available_actions: availableActions,
+      component_capabilities: componentCapabilities,
+      deterministic_preflight: true,
+    }),
+  )
+
+  return result
+}
 
 const parseArguments = (value: string) => JSON.parse(value) as Record<string, unknown>
 const readString = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback)
@@ -254,14 +328,13 @@ const executeTool = async (call: OpenAIToolCall, context: ToolExecutionContext):
       currentFilters: context.request.ui_state.active_filters,
       detectedCategory: (args.intent as AgentIntent | undefined)?.filters?.body_style,
     })
-    const fallbackSuggestions = buildFollowUpSuggestions(suggestionContext)
-    const suggestions = readStringArray(args.suggestions).slice(0, 5)
+    const suggestions = buildFollowUpSuggestions(suggestionContext)
     return {
       type: 'final',
       value: {
         intent: args.intent as AgentIntent,
         response: readString(args.response),
-        suggestions: suggestions.length >= 2 ? suggestions : fallbackSuggestions,
+        suggestions,
       },
     }
   }
@@ -338,8 +411,83 @@ const appendToolOutputs = async (
 
 export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Promise<AgentTurnResponse> => {
   const prompt = request.prompt.trim()
-  const availableActions = getCurrentComponentActions(request.ui_state)
+  const availableActions = getAvailableTools(request.ui_state).filter(
+    (tool): tool is ToolName => tool !== 'searchVehicles' && tool !== 'searchKnowledge',
+  )
   const componentCapabilities = getVisibleComponentCapabilities(request.ui_state)
+
+  const deterministicComparison = resolveComparisonVehicleMatches(prompt)
+  if (deterministicComparison && availableActions.includes('compare_vehicles')) {
+    const vehicleIds = deterministicComparison.map((vehicle) => vehicle.id)
+    return buildDeterministicResponse({
+      prompt,
+      availableActions,
+      componentCapabilities,
+      intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
+      uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
+      response: `Opening a comparison for ${deterministicComparison[0]?.model} and ${deterministicComparison[1]?.model}.`,
+      vehiclesForSuggestions: deterministicComparison,
+      retrievalIds: vehicleIds,
+    })
+  }
+
+  const exactVehicleAnalysis = analyzeExactVehiclePrompt(prompt, request.input_source)
+  if (exactVehicleAnalysis.singleVehicleMatch) {
+    const vehicle = exactVehicleAnalysis.singleVehicleMatch
+
+    if (exactVehicleAnalysis.futureVehiclesRoute) {
+      const filters = { body_style: 'Future Vehicles' as const }
+      const uiAction = availableActions.includes('navigate')
+        ? ({ type: 'navigate', url: exactVehicleAnalysis.futureVehiclesRoute } as const)
+        : ({ type: 'update_vehicle_filters', filters } as const)
+
+      return buildDeterministicResponse({
+        prompt,
+        availableActions,
+        componentCapabilities,
+        intent:
+          uiAction.type === 'navigate'
+            ? { type: 'find_vehicles', filters, route: exactVehicleAnalysis.futureVehiclesRoute }
+            : { type: 'find_vehicles', filters },
+        uiAction,
+        response: 'Showing Hyundai Future Vehicles.',
+        vehiclesForSuggestions: [vehicle],
+        suggestionCategory: 'Future Vehicles',
+        suggestionFilters: filters,
+        retrievalIds: [vehicle.id],
+      })
+    }
+
+    if (exactVehicleAnalysis.constrainedFilters && availableActions.includes('update_vehicle_filters')) {
+      return buildDeterministicResponse({
+        prompt,
+        availableActions,
+        componentCapabilities,
+        intent: { type: 'find_vehicles', filters: exactVehicleAnalysis.constrainedFilters },
+        uiAction: { type: 'update_vehicle_filters', filters: exactVehicleAnalysis.constrainedFilters },
+        response: buildConstrainedVehicleResponse(vehicle, exactVehicleAnalysis.constrainedFilters),
+        vehiclesForSuggestions: [vehicle],
+        suggestionCategory: exactVehicleAnalysis.constrainedFilters.body_style ?? vehicle.category,
+        suggestionFilters: exactVehicleAnalysis.constrainedFilters,
+        retrievalIds: [vehicle.id],
+      })
+    }
+
+    if (exactVehicleAnalysis.shouldNavigateToDetail && availableActions.includes('navigate')) {
+      return buildDeterministicResponse({
+        prompt,
+        availableActions,
+        componentCapabilities,
+        intent: { type: 'view_vehicle_detail', vehicle_ids: [vehicle.id], route: `/vehicles/${vehicle.id}` },
+        uiAction: { type: 'navigate', url: `/vehicles/${vehicle.id}` },
+        response: `Opening ${vehicle.year} ${vehicle.model}.`,
+        vehiclesForSuggestions: [vehicle],
+        suggestionCategory: vehicle.category,
+        retrievalIds: [vehicle.id],
+      })
+    }
+  }
+
   const toolsCalled: string[] = []
   const retrieval = { sql_vehicle_ids: [] as string[], semantic_vehicle_ids: [] as string[] }
   const executionContext: ToolExecutionContext = {

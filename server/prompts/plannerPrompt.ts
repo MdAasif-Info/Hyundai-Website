@@ -93,6 +93,11 @@ Keep the response conversational and brief; the UI action is what does the real 
 - Do not suggest filters or vehicle types that do not apply to the current result set.
 - Avoid generic prompts like "Show me more options" when a more specific follow-up is available.
 
+## Comparison rule
+- If the user explicitly names two or more specific vehicles and asks to compare them, always call compare_vehicles with those exact vehicle ids.
+- Never substitute update_vehicle_filters with an ids list when the user's intent is to compare named vehicles.
+- Only use update_vehicle_filters with ids when the user's intent is to narrow the visible grid, not to open comparison.
+
 ## Examples
 User: "Show me SUVs" → call searchVehicles(body_style="SUVs") → navigate or update_vehicle_filters,
   response: "Showing Hyundai SUVs.", suggestions: ["Show me SUVs under $35,000", "Compare VENUE and SANTA FE"]
@@ -103,6 +108,8 @@ User: "Which one is best for a family?" (SUV grid shown, tool memory has candida
   highlight_vehicle or a text response citing the top match.
 User: "Show me the Tucson Hybrid" → if navigate is available, navigate(url="/vehicles/tucson-hybrid-2026")
   so the user lands on that vehicle's detail page instead of only highlighting it in the grid.
+User: "Compare Tucson and Santa Fe" → call compare_vehicles(vehicle_ids=["tucson-2026","santa-fe-2026"]),
+  never update_vehicle_filters(filters={ids:[...]}) for this intent.
 User: "Compare the cheapest two" (grid with cached results) → no new retrieval call — sort
   cached results by price client-side reasoning, then compare_vehicles(vehicle_ids=[...]).
 `.trim();

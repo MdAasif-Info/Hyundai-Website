@@ -5,11 +5,14 @@ import {
   detectPriceMax,
   filterLocalVehicles,
   detectSortOption,
-  findVehicleMatchesInPrompt,
   getRouteForCategory,
   isSubjectivePrompt,
-  requiresComparison,
 } from './catalog.js'
+import {
+  analyzeExactVehiclePrompt,
+  buildConstrainedVehicleResponse,
+  resolveComparisonVehicleMatches,
+} from './deterministicPromptIntents.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
@@ -61,47 +64,6 @@ const buildFilterResponse = (filters: FilterState) => {
   return `Showing Hyundai ${phrases.join(' ')} vehicles.`
 }
 
-const buildConstrainedVehicleResponse = (vehicle: { year: number; model: string }, filters: FilterState) => {
-  const phrases: string[] = []
-  if (filters.body_style) {
-    phrases.push(filters.body_style)
-  }
-  if (filters.price_max !== undefined) {
-    phrases.push(`under $${filters.price_max.toLocaleString()}`)
-  }
-  if (filters.fuel) {
-    phrases.push(filters.fuel.toLowerCase())
-  }
-
-  if (phrases.length === 0) {
-    return `Showing results for ${vehicle.year} ${vehicle.model}.`
-  }
-
-  return `Showing results for ${vehicle.year} ${vehicle.model} ${phrases.join(' ')}.`
-}
-
-const hasAdditionalParsedConstraint = (
-  context: PlanningContext,
-  vehicle: { model: string; category: string },
-) => {
-  if (context.priceMax !== undefined) {
-    return true
-  }
-
-  if (context.category && context.category !== vehicle.category) {
-    return true
-  }
-
-  if (context.fuel) {
-    const normalizedModel = vehicle.model.toLowerCase()
-    if (!normalizedModel.includes(context.fuel.toLowerCase())) {
-      return true
-    }
-  }
-
-  return false
-}
-
 const buildFilterSet = (context: PlanningContext): FilterState => {
   const filters: FilterState = context.category
     ? { body_style: context.category }
@@ -138,8 +100,8 @@ const planClearFilters = (context: PlanningContext) => {
 }
 
 const planComparison = (context: PlanningContext) => {
-  const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
-  if (!requiresComparison(context.prompt) || vehicleMatches.length < 2) {
+  const vehicleMatches = resolveComparisonVehicleMatches(context.prompt)
+  if (!vehicleMatches) {
     return null
   }
   if (!canUse(context.availableTools, 'compare_vehicles')) {
@@ -187,14 +149,12 @@ const planFilterAction = async (context: PlanningContext) => {
   const isPureCategoryNavigation =
     context.category && context.priceMax === undefined && context.fuel === undefined
 
-  const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
-  const singleVehicleMatch = vehicleMatches.length === 1 ? vehicleMatches[0] : null
-  const hasExtraConstraint = singleVehicleMatch
-    ? hasAdditionalParsedConstraint(context, singleVehicleMatch)
-    : false
+  const exactVehicleAnalysis = analyzeExactVehiclePrompt(context.prompt, context.request.input_source)
+  const singleVehicleMatch = exactVehicleAnalysis.singleVehicleMatch
+  const hasExtraConstraint = exactVehicleAnalysis.hasAdditionalConstraint
 
-  if (singleVehicleMatch && hasExtraConstraint) {
-    filters.ids = [singleVehicleMatch.id]
+  if (exactVehicleAnalysis.constrainedFilters) {
+    Object.assign(filters, exactVehicleAnalysis.constrainedFilters)
   }
 
   if (/show|find|browse/i.test(context.normalized) && isPureCategoryNavigation && canUse(context.availableTools, 'navigate')) {
@@ -216,13 +176,13 @@ const planFilterAction = async (context: PlanningContext) => {
 }
 
 const planHighlight = (context: PlanningContext) => {
-  const vehicleMatches = findVehicleMatchesInPrompt(context.prompt)
-  if (vehicleMatches.length !== 1) {
+  const exactVehicleAnalysis = analyzeExactVehiclePrompt(context.prompt, context.request.input_source)
+  if (!exactVehicleAnalysis.singleVehicleMatch) {
     return null
   }
 
-  const vehicle = vehicleMatches[0]
-  if (vehicle.category === 'Future Vehicles' || hasAdditionalParsedConstraint(context, vehicle)) {
+  const vehicle = exactVehicleAnalysis.singleVehicleMatch
+  if (!exactVehicleAnalysis.shouldNavigateToDetail) {
     return null
   }
 

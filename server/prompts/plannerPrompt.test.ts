@@ -25,5 +25,7 @@ describe('buildPlannerSystemPrompt', () => {
     expect(prompt).toContain('Do NOT infer additional constraints such as fuel type')
     expect(prompt).toContain('A suggestions array with 2-5 short, natural follow-up prompts')
     expect(prompt).toContain('Use real model names from the result set when suggesting a comparison.')
+    expect(prompt).toContain('always call compare_vehicles with those exact vehicle ids')
+    expect(prompt).toContain('Never substitute update_vehicle_filters with an ids list')
   })
 })

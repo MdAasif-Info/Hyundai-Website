@@ -19,6 +19,7 @@ import {
   fetchCatalogSearch,
   type RemoteSearchHit,
 } from './lib/searchApi'
+import { dispatchNavigationSideEffects } from './lib/actionDispatch'
 import { applyUiAction, deriveVisibleVehicles, initialUiState } from './lib/uiState'
 import { VehicleDetailPage } from './pages/VehicleDetailPage'
 import type { AgentMessage, AgentTurnInputSource, AgentUsage, UIAction, UIState } from '../shared/agent'
@@ -250,9 +251,7 @@ function App() {
   }, [uiState, comparisonVehicles.length])
 
   const dispatchAction = (uiAction: UIAction | null) => {
-    if (isDetailRoute && uiAction) {
-      navigate('/')
-    }
+    dispatchNavigationSideEffects({ uiAction, isDetailRoute, navigate })
 
     if (uiAction?.type === 'compare_vehicles') {
       pendingScrollTargetRef.current = 'comparison'
