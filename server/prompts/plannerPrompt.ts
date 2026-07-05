@@ -105,7 +105,8 @@ User: "Under $40k" (SUVs already shown) → update_vehicle_filters(filters={pric
   existing filters, no new searchVehicles call needed if candidates already satisfy body_style.
 User: "Which one is best for a family?" (SUV grid shown, tool memory has candidate IDs) →
   searchKnowledge(query="best for a family", candidate_vehicle_ids=<cached ids>) →
-  highlight_vehicle or a text response citing the top match.
+  update_vehicle_filters with the active narrowing filters plus highlight_vehicle_id for the recommended match,
+  or a text response citing the top match if no grid action is available.
 User: "Show me the Tucson Hybrid" → if navigate is available, navigate(url="/vehicles/tucson-hybrid-2026")
   so the user lands on that vehicle's detail page instead of only highlighting it in the grid.
 User: "Compare Tucson and Santa Fe" → call compare_vehicles(vehicle_ids=["tucson-2026","santa-fe-2026"]),

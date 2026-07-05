@@ -147,6 +147,8 @@ export const applyUiAction = (uiState: UIState, action: UIAction | null): UIStat
         return {
           ...uiState,
           current_component: 'VehicleGrid',
+          highlighted_vehicle_id: action.highlight_vehicle_id ?? uiState.highlighted_vehicle_id,
+          selected_vehicle: action.highlight_vehicle_id ?? uiState.selected_vehicle,
           active_filters: { body_style: action.filters.body_style },
         }
       }
@@ -154,6 +156,8 @@ export const applyUiAction = (uiState: UIState, action: UIAction | null): UIStat
       return {
         ...uiState,
         current_component: 'VehicleGrid',
+        highlighted_vehicle_id: action.highlight_vehicle_id ?? uiState.highlighted_vehicle_id,
+        selected_vehicle: action.highlight_vehicle_id ?? uiState.selected_vehicle,
         active_filters: {
           ...uiState.active_filters,
           ...action.filters,

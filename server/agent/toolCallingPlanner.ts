@@ -12,6 +12,7 @@ import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSu
 import {
   analyzeExactVehiclePrompt,
   buildConstrainedVehicleResponse,
+  buildVehicleDetailResponse,
   resolveComparisonVehicleMatches,
 } from './deterministicPromptIntents.js'
 
@@ -65,6 +66,24 @@ type ToolExecutionContext = {
   validation: AgentTurnResponse['validation']
   usage: AgentUsage
   toolMemory: ToolMemory | null
+}
+
+const mergeUiActions = (current: UIAction | null, next: UIAction): UIAction => {
+  if (current?.type === 'update_vehicle_filters' && next.type === 'highlight_vehicle') {
+    return {
+      ...current,
+      highlight_vehicle_id: next.id,
+    }
+  }
+
+  if (current?.type === 'highlight_vehicle' && next.type === 'update_vehicle_filters') {
+    return {
+      ...next,
+      highlight_vehicle_id: current.id,
+    }
+  }
+
+  return next
 }
 
 const config = getConfig()
@@ -189,7 +208,11 @@ const buildAction = (name: PlannerUiActionToolName, args: Record<string, unknown
     case 'navigate':
       return { type: 'navigate', url: readString(args.url) }
     case 'update_vehicle_filters':
-      return { type: 'update_vehicle_filters', filters: (args.filters ?? {}) as PlannerFilterState }
+      return {
+        type: 'update_vehicle_filters',
+        filters: (args.filters ?? {}) as PlannerFilterState,
+        ...(typeof args.highlight_vehicle_id === 'string' ? { highlight_vehicle_id: args.highlight_vehicle_id } : {}),
+      }
     case 'compare_vehicles':
       return { type: 'compare_vehicles', vehicle_ids: readStringArray(args.vehicle_ids) }
     case 'open_modal':
@@ -234,20 +257,20 @@ const executeUiActionProposal = (
   const proposedAction = buildAction(toolName, args)
   const validation = validateUiAction(proposedAction, context.request.ui_state)
   if (validation.status === 'passed') {
-    context.proposedAction = proposedAction
+    context.proposedAction = mergeUiActions(context.proposedAction, proposedAction)
     context.validation = validation
-    return { ok: true, proposed_action: proposedAction, validation }
+    return { ok: true, proposed_action: context.proposedAction, validation }
   }
 
   const repaired = repairUiAction(proposedAction, context.request.ui_state)
   if (repaired) {
     const repairedValidation = validateUiAction(repaired, context.request.ui_state)
     if (repairedValidation.status === 'passed') {
-      context.proposedAction = repaired
+      context.proposedAction = mergeUiActions(context.proposedAction, repaired)
       context.validation = buildValidation('retried', validation.errors, 1)
       return {
         ok: true,
-        proposed_action: repaired,
+        proposed_action: context.proposedAction,
         validation: context.validation,
       }
     }
@@ -480,7 +503,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
         componentCapabilities,
         intent: { type: 'view_vehicle_detail', vehicle_ids: [vehicle.id], route: `/vehicles/${vehicle.id}` },
         uiAction: { type: 'navigate', url: `/vehicles/${vehicle.id}` },
-        response: `Opening ${vehicle.year} ${vehicle.model}.`,
+        response: buildVehicleDetailResponse(vehicle),
         vehiclesForSuggestions: [vehicle],
         suggestionCategory: vehicle.category,
         retrievalIds: [vehicle.id],

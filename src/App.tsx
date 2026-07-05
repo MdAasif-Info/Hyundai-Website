@@ -20,6 +20,7 @@ import {
   type RemoteSearchHit,
 } from './lib/searchApi'
 import { dispatchNavigationSideEffects } from './lib/actionDispatch'
+import { buildAssistantReplyContent, formatVehicleSuggestionReply, getVehicleCollectionLabel } from './lib/assistantReply'
 import {
   applyUiAction,
   browseRoutePaths,
@@ -73,46 +74,6 @@ const buildCategoryPrompt = (category: (typeof categories)[number]) => {
   }
 
   return `Show me ${category}`
-}
-
-const getVehicleCollectionLabel = (vehicle: Vehicle, preferredCollection: string | undefined) => {
-  const collections = vehicle.collections ?? [vehicle.category]
-
-  if (preferredCollection && collections.includes(preferredCollection as (typeof collections)[number])) {
-    return preferredCollection
-  }
-
-  return vehicle.category
-}
-
-const formatVehicleSuggestionReply = (
-  intro: string,
-  heading: string,
-  hits: Vehicle[],
-  preferredCollection: string | undefined,
-) => {
-  if (hits.length === 0) {
-    return intro
-  }
-
-  const lead = hits[0]
-  const list = hits
-    .slice(0, 4)
-    .map(
-      (vehicle) =>
-        `- ${vehicle.model} · $${vehicle.msrp.toLocaleString()} · ${getVehicleCollectionLabel(vehicle, preferredCollection)}`,
-    )
-    .join('\n')
-
-  return [
-    intro,
-    '',
-    'As you see on the left side:',
-    heading,
-    '',
-    `Top match: ${lead.year} ${lead.model} starting at $${lead.msrp.toLocaleString()}. ${lead.blurb}`,
-    list,
-  ].join('\n')
 }
 
 function App() {
@@ -341,12 +302,16 @@ function App() {
           : suggestionIds.length > 0
             ? findVehiclesByIds(suggestionIds)
             : deriveVisibleVehicles(vehicles, projectedState).slice(0, 4)
-      content = formatVehicleSuggestionReply(
-        response.response,
-        'Suggested vehicles',
-        suggestionVehicles,
-        projectedState.active_filters.body_style,
-      )
+      content = buildAssistantReplyContent({
+        responseText: response.response,
+        intent: response.intent,
+        uiAction: nextAction,
+        suggestionVehicles:
+          response.intent.vehicle_ids && response.intent.vehicle_ids.length > 0
+            ? findVehiclesByIds(response.intent.vehicle_ids)
+            : suggestionVehicles,
+        preferredCollection: projectedState.active_filters.body_style,
+      })
       responseUsage = response.usage
       setFollowUpSuggestions(Array.isArray(response.suggestions) && response.suggestions.length > 0 ? response.suggestions : quickPrompts)
       if (apiStatus.state !== 'ready') {

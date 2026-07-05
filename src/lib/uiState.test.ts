@@ -98,6 +98,18 @@ describe('applyUiAction', () => {
 
     expect(nextState.active_filters).toEqual({ body_style: 'SUVs' })
   })
+
+  it('applies filter-plus-highlight actions without losing the narrowing filters', () => {
+    const nextState = applyUiAction(initialUiState, {
+      type: 'update_vehicle_filters',
+      filters: { body_style: 'SUVs', price_max: 40000 },
+      highlight_vehicle_id: 'tucson-hybrid-2026',
+    })
+
+    expect(nextState.active_filters).toEqual({ body_style: 'SUVs', price_max: 40000 })
+    expect(nextState.highlighted_vehicle_id).toBe('tucson-hybrid-2026')
+    expect(nextState.selected_vehicle).toBe('tucson-hybrid-2026')
+  })
 })
 
 describe('buildInitialUiStateFromPathname', () => {

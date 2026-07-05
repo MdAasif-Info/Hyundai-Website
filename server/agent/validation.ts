@@ -33,6 +33,9 @@ const validateFilterAction = (uiAction: Extract<UIAction, { type: 'update_vehicl
       errors.push(`Unknown vehicle ids: ${invalidIds.join(', ')}`)
     }
   }
+  if (uiAction.highlight_vehicle_id && !vehicleIds.has(uiAction.highlight_vehicle_id)) {
+    errors.push(`Vehicle ${uiAction.highlight_vehicle_id} does not exist.`)
+  }
 }
 
 const validateCompare = (uiAction: Extract<UIAction, { type: 'compare_vehicles' }>, errors: string[]) => {

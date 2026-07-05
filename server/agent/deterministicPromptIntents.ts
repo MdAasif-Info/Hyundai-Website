@@ -1,4 +1,4 @@
-import type { VehicleCategory } from '../../src/data/hyundaiData.ts'
+import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
 import type { AgentTurnInputSource, FilterState } from '../../shared/agent.js'
 import {
   detectCategory,
@@ -124,4 +124,18 @@ export const buildConstrainedVehicleResponse = (vehicle: { year: number; model: 
   }
 
   return `Showing results for ${vehicle.year} ${vehicle.model} ${phrases.join(' ')}.`
+}
+
+export const buildVehicleDetailResponse = (vehicle: Pick<Vehicle, 'year' | 'model' | 'msrp' | 'powertrain' | 'mpg' | 'seating'>) => {
+  const details = [`starting at $${vehicle.msrp.toLocaleString()}`, vehicle.powertrain]
+
+  if (vehicle.mpg) {
+    details.push(vehicle.mpg)
+  }
+
+  if (vehicle.seating) {
+    details.push(`seats ${vehicle.seating}`)
+  }
+
+  return `Opening the ${vehicle.year} ${vehicle.model} — ${details.slice(0, 3).join(', ')}.`
 }

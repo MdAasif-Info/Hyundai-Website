@@ -100,6 +100,10 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
               ids: { type: "array", items: { type: "string" } },
             },
           },
+          highlight_vehicle_id: {
+            type: "string",
+            description: "Optional. Highlight a recommended vehicle within the filtered result set.",
+          },
         },
         required: ["filters"],
       },

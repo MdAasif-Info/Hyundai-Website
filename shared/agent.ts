@@ -26,6 +26,7 @@ export type NavigateAction = {
 export type UpdateVehicleFiltersAction = {
   type: 'update_vehicle_filters'
   filters: FilterState
+  highlight_vehicle_id?: string
 }
 
 export type CompareVehiclesAction = {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
 import type { AgentTurnRequest } from '../../shared/agent.js'
+import { searchVehicles, searchVehiclesSql } from '../storage.js'
 
 vi.mock('../storage.js', () => ({
   searchVehicles: vi.fn(),
@@ -40,6 +41,95 @@ const loadPlanner = async () => {
 describe('executeToolCallingAgentTurn', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.mocked(searchVehiclesSql).mockResolvedValue([
+      {
+        id: 'venue-2026',
+        year: 2026,
+        model: 'VENUE',
+        baseModelId: 'venue',
+        category: 'SUVs',
+        collections: ['SUVs'],
+        powertrain: 'Subcompact SUV',
+        msrp: 20550,
+        shownPrice: 22825,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/venue',
+        blurb: 'Entry-point SUV.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 1,
+        searchDocument: 'venue suv',
+      },
+      {
+        id: 'tucson-hybrid-2026',
+        year: 2026,
+        model: 'TUCSON Hybrid',
+        baseModelId: 'tucson',
+        category: 'SUVs',
+        collections: ['SUVs', 'Hybrid and EV'],
+        powertrain: 'Hybrid SUV',
+        msrp: 32450,
+        shownPrice: 42075,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/tucson-hybrid',
+        blurb: 'Popular electrified SUV balancing cabin space, efficiency, and family usability.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 0.98,
+        searchDocument: 'tucson hybrid family comfort mileage suv',
+      },
+      {
+        id: 'santa-fe-hybrid-2026',
+        year: 2026,
+        model: 'SANTA FE Hybrid',
+        baseModelId: 'santa-fe',
+        category: 'SUVs',
+        collections: ['SUVs', 'Hybrid and EV'],
+        powertrain: 'Three-row hybrid SUV',
+        msrp: 36400,
+        shownPrice: 48700,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/santa-fe-hybrid',
+        blurb: 'Boxier hybrid SUV with family-oriented space and road-trip practicality.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 0.92,
+        searchDocument: 'santa fe hybrid family comfort mileage suv',
+      },
+    ])
+    vi.mocked(searchVehicles).mockResolvedValue([
+      {
+        id: 'tucson-hybrid-2026',
+        year: 2026,
+        model: 'TUCSON Hybrid',
+        baseModelId: 'tucson',
+        category: 'SUVs',
+        collections: ['SUVs', 'Hybrid and EV'],
+        powertrain: 'Hybrid SUV',
+        msrp: 32450,
+        shownPrice: 42075,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/tucson-hybrid',
+        blurb: 'Popular electrified SUV balancing cabin space, efficiency, and family usability.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 0.98,
+        searchDocument: 'tucson hybrid family comfort mileage suv',
+      },
+      {
+        id: 'santa-fe-hybrid-2026',
+        year: 2026,
+        model: 'SANTA FE Hybrid',
+        baseModelId: 'santa-fe',
+        category: 'SUVs',
+        collections: ['SUVs', 'Hybrid and EV'],
+        powertrain: 'Three-row hybrid SUV',
+        msrp: 36400,
+        shownPrice: 48700,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/santa-fe-hybrid',
+        blurb: 'Boxier hybrid SUV with family-oriented space and road-trip practicality.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 0.92,
+        searchDocument: 'santa fe hybrid family comfort mileage suv',
+      },
+    ])
   })
 
   afterEach(() => {
@@ -57,20 +147,22 @@ describe('executeToolCallingAgentTurn', () => {
     const { executeToolCallingAgentTurn } = await loadPlanner()
     const response = await executeToolCallingAgentTurn({
       ...baseRequest,
-      prompt: 'show me the Tucson Hybrid',
+      prompt: 'show me the Tucson Plug-in Hybrid',
     })
 
     expect(fetchMock).not.toHaveBeenCalled()
     expect(response.intent).toEqual({
       type: 'view_vehicle_detail',
-      vehicle_ids: ['tucson-hybrid-2026'],
-      route: '/vehicles/tucson-hybrid-2026',
+      vehicle_ids: ['tucson-phev-2026'],
+      route: '/vehicles/tucson-phev-2026',
     })
     expect(response.ui_action).toEqual({
       type: 'navigate',
-      url: '/vehicles/tucson-hybrid-2026',
+      url: '/vehicles/tucson-phev-2026',
     })
-    expect(response.response).toContain('Opening 2026 TUCSON Hybrid.')
+    expect(response.response).toContain('TUCSON Plug-in Hybrid')
+    expect(response.response).toContain('starting at $40,325')
+    expect(response.response).not.toContain('Top match:')
   }, 10000)
 
   it('deterministically keeps mixed exact-vehicle prompts in filtered-list mode without calling the LLM', async () => {
@@ -185,5 +277,102 @@ describe('executeToolCallingAgentTurn', () => {
     expect(response.suggestions).toEqual(expectedSuggestions)
     expect(response.suggestions).not.toContain('Book a service appointment')
     expect(response.suggestions).not.toContain('Find a dealer in Texas')
+  })
+
+  it('preserves filter-plus-highlight actions for subjective SUV recommendations', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              tool_calls: [
+                {
+                  id: 'call_search',
+                  type: 'function',
+                  function: {
+                    name: 'searchVehicles',
+                    arguments: JSON.stringify({ body_style: 'SUVs', price_max: 40000 }),
+                  },
+                },
+                {
+                  id: 'call_knowledge',
+                  type: 'function',
+                  function: {
+                    name: 'searchKnowledge',
+                    arguments: JSON.stringify({
+                      query: 'best for a family of 5, comfort, good mileage, under $40k',
+                    }),
+                  },
+                },
+                {
+                  id: 'call_update',
+                  type: 'function',
+                  function: {
+                    name: 'update_vehicle_filters',
+                    arguments: JSON.stringify({
+                      filters: { body_style: 'SUVs', price_max: 40000 },
+                    }),
+                  },
+                },
+                {
+                  id: 'call_highlight',
+                  type: 'function',
+                  function: {
+                    name: 'highlight_vehicle',
+                    arguments: JSON.stringify({ id: 'tucson-hybrid-2026' }),
+                  },
+                },
+                {
+                  id: 'call_final',
+                  type: 'function',
+                  function: {
+                    name: 'submit_final_answer',
+                    arguments: JSON.stringify({
+                      intent: {
+                        type: 'filter_and_recommend',
+                        filters: { body_style: 'SUVs', price_max: 40000 },
+                        vehicle_ids: ['tucson-hybrid-2026'],
+                        query: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+                      },
+                      response:
+                        'I filtered to SUVs under $40k and highlighted the TUCSON Hybrid because it best balances family comfort and mileage.',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        usage: { prompt_tokens: 300, completion_tokens: 90 },
+      }),
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const { executeToolCallingAgentTurn } = await loadPlanner()
+    const response = await executeToolCallingAgentTurn({
+      ...baseRequest,
+      prompt: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+      ui_state: {
+        ...baseRequest.ui_state,
+        current_page: '/us/en/suvs',
+        active_filters: { body_style: 'SUVs' },
+      },
+    })
+
+    expect(response.intent).toEqual({
+      type: 'filter_and_recommend',
+      filters: { body_style: 'SUVs', price_max: 40000 },
+      vehicle_ids: ['tucson-hybrid-2026'],
+      query: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { body_style: 'SUVs', price_max: 40000 },
+      highlight_vehicle_id: 'tucson-hybrid-2026',
+    })
+    expect(response.response).toContain('TUCSON Hybrid')
   })
 })

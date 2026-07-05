@@ -9,6 +9,7 @@ vi.mock('../storage.js', () => ({
 }))
 
 import { searchVehiclesSql } from '../storage.js'
+import { searchVehicles } from '../storage.js'
 
 const baseRequest: AgentTurnRequest = {
   prompt: 'Show me SUVs',
@@ -84,6 +85,42 @@ describe('executeHeuristicAgentTurn', () => {
         searchDocument: 'santa fe suv',
       },
     ])
+    vi.mocked(searchVehicles).mockResolvedValue([
+      {
+        id: 'tucson-hybrid-2026',
+        year: 2026,
+        model: 'TUCSON Hybrid',
+        baseModelId: 'tucson',
+        category: 'SUVs',
+        collections: ['SUVs', 'Hybrid and EV'],
+        powertrain: 'Hybrid SUV',
+        msrp: 32450,
+        shownPrice: 42075,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/tucson-hybrid',
+        blurb: 'Popular electrified SUV balancing cabin space, efficiency, and family usability.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 0.98,
+        searchDocument: 'tucson hybrid family comfort mileage suv',
+      },
+      {
+        id: 'santa-fe-hybrid-2026',
+        year: 2026,
+        model: 'SANTA FE Hybrid',
+        baseModelId: 'santa-fe',
+        category: 'SUVs',
+        collections: ['SUVs', 'Hybrid and EV'],
+        powertrain: 'Three-row hybrid SUV',
+        msrp: 36400,
+        shownPrice: 48700,
+        href: 'https://www.hyundaiusa.com/us/en/vehicles/santa-fe-hybrid',
+        blurb: 'Boxier hybrid SUV with family-oriented space and road-trip practicality.',
+        color: 'linear-gradient(135deg, #000000 0%, #111111 100%)',
+        sourceImageUrl: undefined,
+        score: 0.92,
+        searchDocument: 'santa fe hybrid family comfort mileage suv',
+      },
+    ])
   })
 
   it('keeps budget constraints on SUV filter prompts instead of downgrading to plain navigation', async () => {
@@ -156,19 +193,21 @@ describe('executeHeuristicAgentTurn', () => {
   it('navigates to a single matched vehicle detail page when navigate is available', async () => {
     const response = await executeHeuristicAgentTurn({
       ...baseRequest,
-      prompt: 'Show me the Tucson Hybrid',
+      prompt: 'Show me the Tucson Plug-in Hybrid',
     })
 
     expect(response.intent).toEqual({
       type: 'view_vehicle_detail',
-      vehicle_ids: ['tucson-hybrid-2026'],
-      route: '/vehicles/tucson-hybrid-2026',
+      vehicle_ids: ['tucson-phev-2026'],
+      route: '/vehicles/tucson-phev-2026',
     })
     expect(response.ui_action).toEqual({
       type: 'navigate',
-      url: '/vehicles/tucson-hybrid-2026',
+      url: '/vehicles/tucson-phev-2026',
     })
-    expect(response.response).toContain('Opening 2026 TUCSON Hybrid.')
+    expect(response.response).toContain('TUCSON Plug-in Hybrid')
+    expect(response.response).toContain('starting at $40,325')
+    expect(response.response).not.toContain('Top match:')
   })
 
   it('keeps an exact vehicle plus budget prompt in filtered-list mode instead of dropping the price constraint', async () => {
@@ -277,5 +316,32 @@ describe('executeHeuristicAgentTurn', () => {
     expect(response.retrieval.sql_vehicle_ids).toContain('elantra-hybrid-2026')
     expect(response.retrieval.sql_vehicle_ids).toContain('sonata-hybrid-2026')
     expect(response.retrieval.sql_vehicle_ids).toContain('palisade-hybrid-2026')
+  })
+
+  it('keeps subjective SUV recommendations narrowed and highlights the recommended vehicle', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+      ui_state: {
+        ...baseRequest.ui_state,
+        current_page: '/us/en/suvs',
+        active_filters: { body_style: 'SUVs' },
+      },
+    })
+
+    expect(response.intent).toEqual({
+      type: 'filter_and_recommend',
+      filters: { body_style: 'SUVs', price_max: 40000 },
+      vehicle_ids: ['tucson-hybrid-2026'],
+      query: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { body_style: 'SUVs', price_max: 40000 },
+      highlight_vehicle_id: 'tucson-hybrid-2026',
+    })
+    expect(response.retrieval.sql_vehicle_ids).toContain('tucson-2026')
+    expect(response.retrieval.sql_vehicle_ids).toContain('santa-fe-2026')
+    expect(response.response).toContain('TUCSON Hybrid')
   })
 })

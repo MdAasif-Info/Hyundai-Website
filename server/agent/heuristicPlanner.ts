@@ -11,6 +11,7 @@ import {
 import {
   analyzeExactVehiclePrompt,
   buildConstrainedVehicleResponse,
+  buildVehicleDetailResponse,
   resolveComparisonVehicleMatches,
 } from './deterministicPromptIntents.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
@@ -129,6 +130,10 @@ const planSort = (context: PlanningContext) => {
 }
 
 const planFilterAction = async (context: PlanningContext) => {
+  if (isSubjectivePrompt(context.prompt)) {
+    return null
+  }
+
   if (!(context.priceMax !== undefined || context.fuel || context.category)) {
     return null
   }
@@ -190,7 +195,7 @@ const planHighlight = (context: PlanningContext) => {
     return {
       intent: { type: 'view_vehicle_detail', vehicle_ids: [vehicle.id], route: `/vehicles/${vehicle.id}` },
       uiAction: { type: 'navigate', url: `/vehicles/${vehicle.id}` } as const,
-      responseText: `Opening ${vehicle.year} ${vehicle.model}.`,
+      responseText: buildVehicleDetailResponse(vehicle),
     }
   }
 
@@ -210,12 +215,31 @@ const planSubjective = async (context: PlanningContext) => {
     return null
   }
 
+  const activeFilters = buildFilterSet(context)
+  if (Object.keys(activeFilters).length > 0) {
+    context.toolsCalled.push('search_vehicles_sql')
+    try {
+      const sqlHits = await searchVehiclesSql(activeFilters)
+      context.retrieval.sql_vehicle_ids = mapVehiclesToIds(sqlHits)
+    } catch {
+      populateLocalFilterFallback(context, activeFilters)
+    }
+  }
+
   context.toolsCalled.push('search_semantic')
   const semanticHits = await searchVehicles(context.prompt, 3)
   context.retrieval.semantic_vehicle_ids = semanticHits.map((hit) => hit.id)
   const lead = semanticHits[0]
   if (!lead) {
     return null
+  }
+
+  if (canUse(context.availableTools, 'update_vehicle_filters') && Object.keys(activeFilters).length > 0) {
+    return {
+      intent: { type: 'filter_and_recommend', filters: activeFilters, vehicle_ids: [lead.id], query: context.prompt },
+      uiAction: { type: 'update_vehicle_filters', filters: activeFilters, highlight_vehicle_id: lead.id } as const,
+      responseText: `I filtered the ${activeFilters.body_style?.toLowerCase() ?? 'vehicle'} list${activeFilters.price_max !== undefined ? ` to under $${activeFilters.price_max.toLocaleString()}` : ''} and highlighted the ${lead.model}. ${lead.blurb}`,
+    }
   }
 
   if (canUse(context.availableTools, 'highlight_vehicle')) {
