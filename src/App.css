@@ -1132,6 +1132,11 @@
 }
 
 @media (max-width: 720px) {
+  .layout {
+    display: grid;
+    gap: 1rem;
+  }
+
   .vehicle-grid,
   .vehicle-actions,
   .comparison-grid {
@@ -1155,20 +1160,29 @@
   }
 
   .chat-panel {
-    top: auto;
-    bottom: 0;
-    right: 0;
-    left: 0;
-    width: auto;
-    height: min(78vh, 38rem);
+    position: static;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    max-height: none;
     padding: 0.85rem 0.85rem calc(0.95rem + env(safe-area-inset-bottom));
     border-radius: 1.35rem 1.35rem 0 0;
-    transform: translateY(0);
-    box-shadow: 0 -18px 38px rgba(0, 0, 0, 0.34);
+    border-right: 1px solid var(--surface-border);
+    transform: none;
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.26);
   }
 
   .chat-panel.collapsed {
-    transform: translateY(calc(100% + 1rem));
+    display: none;
+    transform: none;
+  }
+
+  .chat-panel.expanded {
+    display: flex;
+  }
+
+  .message-list {
+    max-height: min(16rem, 42vh);
   }
 
   .hero-actions::-webkit-scrollbar,
