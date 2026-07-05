@@ -1,8 +1,10 @@
 import type { Vehicle } from '../data/hyundaiData'
 import type { UIAction, UIState } from '../../shared/agent'
 
+export const HOME_ROUTE = '/us/en'
+
 export const initialUiState: UIState = {
-  current_page: '/us/en',
+  current_page: HOME_ROUTE,
   current_component: 'VehicleGrid',
   active_filters: {},
   selected_vehicle: null,
@@ -14,12 +16,47 @@ export const initialUiState: UIState = {
   open_modal: null,
 }
 
-const routeToBodyStyle: Record<string, string | undefined> = {
+export const routeToBodyStyle: Record<string, string | undefined> = {
   '/us/en/suvs': 'SUVs',
   '/us/en/hybrid-and-ev': 'Hybrid and EV',
   '/us/en/sedans': 'Sedans',
   '/us/en/performance': 'Performance',
   '/us/en/future-vehicles': 'Future Vehicles',
+}
+
+export const browseRoutePaths = ['/', HOME_ROUTE, ...Object.keys(routeToBodyStyle)]
+
+export const buildInitialUiStateFromPathname = (pathname: string): UIState => {
+  if (pathname.startsWith('/vehicles/')) {
+    const vehicleId = pathname.replace('/vehicles/', '')
+
+    return {
+      ...initialUiState,
+      current_page: pathname,
+      current_component: 'VehicleDetailPage',
+      selected_vehicle: vehicleId,
+      highlighted_vehicle_id: vehicleId,
+    }
+  }
+
+  const bodyStyle = routeToBodyStyle[pathname]
+  if (bodyStyle) {
+    return {
+      ...initialUiState,
+      current_page: pathname,
+      current_component: 'VehicleGrid',
+      active_filters: { body_style: bodyStyle },
+    }
+  }
+
+  if (pathname === '/' || pathname === HOME_ROUTE) {
+    return {
+      ...initialUiState,
+      current_page: HOME_ROUTE,
+    }
+  }
+
+  return { ...initialUiState }
 }
 
 const vehicleMatchesCollection = (vehicle: Vehicle, bodyStyle: string) => {

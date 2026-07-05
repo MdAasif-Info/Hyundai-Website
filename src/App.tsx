@@ -20,7 +20,12 @@ import {
   type RemoteSearchHit,
 } from './lib/searchApi'
 import { dispatchNavigationSideEffects } from './lib/actionDispatch'
-import { applyUiAction, deriveVisibleVehicles, initialUiState } from './lib/uiState'
+import {
+  applyUiAction,
+  browseRoutePaths,
+  buildInitialUiStateFromPathname,
+  deriveVisibleVehicles,
+} from './lib/uiState'
 import { VehicleDetailPage } from './pages/VehicleDetailPage'
 import type { AgentMessage, AgentTurnInputSource, AgentUsage, UIAction, UIState } from '../shared/agent'
 
@@ -113,7 +118,7 @@ const formatVehicleSuggestionReply = (
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
-  const [uiState, setUiState] = useState<UIState>(initialUiState)
+  const [uiState, setUiState] = useState<UIState>(() => buildInitialUiStateFromPathname(location.pathname))
   const [messages, setMessages] = useState<AgentMessage[]>(initialMessages)
   const [followUpSuggestions, setFollowUpSuggestions] = useState<string[]>(quickPrompts)
   const [lastActions, setLastActions] = useState<UIAction[]>([])
@@ -153,6 +158,23 @@ function App() {
   const isFutureVehiclesView = activeCategory === 'Future Vehicles'
   const vehicleViewTitle = activeCategory ?? (showVehicleView ? 'Filtered vehicles' : 'Featured vehicles')
   const isDetailRoute = location.pathname.startsWith('/vehicles/')
+
+  const browseExperienceElement = (
+    <BrowseExperience
+      showVehicleView={showVehicleView}
+      isFutureVehiclesView={isFutureVehiclesView}
+      vehicleViewTitle={vehicleViewTitle}
+      visibleVehicles={visibleVehicles}
+      comparisonVehicles={comparisonVehicles}
+      highlightedVehicleId={uiState.highlighted_vehicle_id}
+      openModal={uiState.open_modal}
+      vehicleSectionRef={vehicleSectionRef}
+      comparisonSectionRef={comparisonSectionRef}
+      onCloseComparison={() => setUiState((current) => ({ ...current, open_modal: null }))}
+      homeHeroVideoUrl={HYUNDAI_HERO_VIDEO}
+      homeHeroPosterUrl={HYUNDAI_HERO_POSTER}
+    />
+  )
 
   useEffect(() => {
     window.localStorage.setItem(CHAT_PANEL_STORAGE_KEY, String(isChatCollapsed))
@@ -390,25 +412,9 @@ function App() {
       <main className="layout">
         <section className={`experience-panel ${!showVehicleView && !isDetailRoute ? 'experience-panel--home' : ''}`}>
           <Routes>
-            <Route
-              path="/"
-              element={
-                <BrowseExperience
-                  showVehicleView={showVehicleView}
-                  isFutureVehiclesView={isFutureVehiclesView}
-                  vehicleViewTitle={vehicleViewTitle}
-                  visibleVehicles={visibleVehicles}
-                  comparisonVehicles={comparisonVehicles}
-                  highlightedVehicleId={uiState.highlighted_vehicle_id}
-                  openModal={uiState.open_modal}
-                  vehicleSectionRef={vehicleSectionRef}
-                  comparisonSectionRef={comparisonSectionRef}
-                  onCloseComparison={() => setUiState((current) => ({ ...current, open_modal: null }))}
-                  homeHeroVideoUrl={HYUNDAI_HERO_VIDEO}
-                  homeHeroPosterUrl={HYUNDAI_HERO_POSTER}
-                />
-              }
-            />
+            {browseRoutePaths.map((path) => (
+              <Route key={path} path={path} element={browseExperienceElement} />
+            ))}
             <Route path="/vehicles/:id" element={<VehicleDetailPage vehicles={vehicles} />} />
           </Routes>
         </section>

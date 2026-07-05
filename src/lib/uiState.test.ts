@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { vehicles } from '../data/hyundaiData'
-import { applyUiAction, deriveVisibleVehicles, initialUiState } from './uiState'
+import {
+  applyUiAction,
+  buildInitialUiStateFromPathname,
+  deriveVisibleVehicles,
+  HOME_ROUTE,
+  initialUiState,
+} from './uiState'
 
 describe('deriveVisibleVehicles', () => {
   it('filters and sorts visible vehicles from UI state', () => {
@@ -91,5 +97,43 @@ describe('applyUiAction', () => {
     )
 
     expect(nextState.active_filters).toEqual({ body_style: 'SUVs' })
+  })
+})
+
+describe('buildInitialUiStateFromPathname', () => {
+  it('hydrates the home route from root and canonical browse urls', () => {
+    expect(buildInitialUiStateFromPathname('/')).toEqual({
+      ...initialUiState,
+      current_page: HOME_ROUTE,
+    })
+
+    expect(buildInitialUiStateFromPathname('/us/en')).toEqual({
+      ...initialUiState,
+      current_page: HOME_ROUTE,
+    })
+  })
+
+  it('hydrates category routes into browse filters', () => {
+    expect(buildInitialUiStateFromPathname('/us/en/suvs')).toEqual({
+      ...initialUiState,
+      current_page: '/us/en/suvs',
+      current_component: 'VehicleGrid',
+      active_filters: { body_style: 'SUVs' },
+    })
+
+    expect(buildInitialUiStateFromPathname('/us/en/sedans').active_filters).toEqual({ body_style: 'Sedans' })
+    expect(buildInitialUiStateFromPathname('/us/en/performance').active_filters).toEqual({ body_style: 'Performance' })
+    expect(buildInitialUiStateFromPathname('/us/en/hybrid-and-ev').active_filters).toEqual({ body_style: 'Hybrid and EV' })
+    expect(buildInitialUiStateFromPathname('/us/en/future-vehicles').active_filters).toEqual({ body_style: 'Future Vehicles' })
+  })
+
+  it('hydrates detail routes into selected vehicle state', () => {
+    expect(buildInitialUiStateFromPathname('/vehicles/tucson-2026')).toEqual({
+      ...initialUiState,
+      current_page: '/vehicles/tucson-2026',
+      current_component: 'VehicleDetailPage',
+      selected_vehicle: 'tucson-2026',
+      highlighted_vehicle_id: 'tucson-2026',
+    })
   })
 })
