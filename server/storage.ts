@@ -23,6 +23,12 @@ type VehicleRow = {
   href: string
   blurb: string
   color: string
+  awards: Vehicle['awards'] | null
+  faqs: Vehicle['faqs'] | null
+  safety_features: Vehicle['safetyFeatures'] | null
+  hybrid_advantages: Vehicle['hybridAdvantages'] | null
+  electric_advantages: Vehicle['electricAdvantages'] | null
+  trims: Vehicle['trims'] | null
   source_image_url: string | null
   score: number
   search_document: string
@@ -160,6 +166,12 @@ const toVehicle = (row: VehicleRow): SearchResult => {
     href: row.href,
     blurb: row.blurb,
     color: row.color,
+    awards: row.awards ?? seedVehicle?.awards,
+    faqs: row.faqs ?? seedVehicle?.faqs,
+    safetyFeatures: row.safety_features ?? seedVehicle?.safetyFeatures,
+    hybridAdvantages: row.hybrid_advantages ?? seedVehicle?.hybridAdvantages,
+    electricAdvantages: row.electric_advantages ?? seedVehicle?.electricAdvantages,
+    trims: row.trims ?? seedVehicle?.trims,
     sourceImageUrl: row.source_image_url ?? undefined,
     score: row.score,
     searchDocument: row.search_document,
@@ -196,6 +208,12 @@ export const ingestVehicleCatalog = async () => {
           href,
           blurb,
           color,
+          awards,
+          faqs,
+          safety_features,
+          hybrid_advantages,
+          electric_advantages,
+          trims,
           source_image_url,
           search_document,
           embedding,
@@ -212,10 +230,16 @@ export const ingestVehicleCatalog = async () => {
           $8,
           $9,
           $10,
-          $11,
-          $12,
-          $13::vector,
-          $14::jsonb
+          $11::jsonb,
+          $12::jsonb,
+          $13::jsonb,
+          $14::jsonb,
+          $15::jsonb,
+          $16::jsonb,
+          $17,
+          $18,
+          $19::vector,
+          $20::jsonb
         )
         on conflict (id) do update
         set
@@ -228,6 +252,12 @@ export const ingestVehicleCatalog = async () => {
           href = excluded.href,
           blurb = excluded.blurb,
           color = excluded.color,
+          awards = excluded.awards,
+          faqs = excluded.faqs,
+          safety_features = excluded.safety_features,
+          hybrid_advantages = excluded.hybrid_advantages,
+          electric_advantages = excluded.electric_advantages,
+          trims = excluded.trims,
           source_image_url = excluded.source_image_url,
           search_document = excluded.search_document,
           embedding = excluded.embedding,
@@ -245,6 +275,12 @@ export const ingestVehicleCatalog = async () => {
         vehicle.href,
         vehicle.blurb,
         vehicle.color,
+        JSON.stringify(vehicle.awards ?? null),
+        JSON.stringify(vehicle.faqs ?? null),
+        JSON.stringify(vehicle.safetyFeatures ?? null),
+        JSON.stringify(vehicle.hybridAdvantages ?? null),
+        JSON.stringify(vehicle.electricAdvantages ?? null),
+        JSON.stringify(vehicle.trims ?? null),
         vehicle.sourceImageUrl ?? null,
         searchDocument,
         vectorLiteral(embedding),
@@ -303,6 +339,12 @@ export const searchVehicles = async (query: string, limit = 4) => {
           href,
           blurb,
           color,
+          awards,
+          faqs,
+          safety_features,
+          hybrid_advantages,
+          electric_advantages,
+          trims,
           source_image_url,
           search_document,
           1 - (embedding <=> $1::vector) as score
@@ -374,6 +416,12 @@ export const buildSearchVehiclesSqlQuery = (filters: FilterState, limit = 24): S
         href,
         blurb,
         color,
+        awards,
+        faqs,
+        safety_features,
+        hybrid_advantages,
+        electric_advantages,
+        trims,
         source_image_url,
         search_document,
         1::float8 as score

@@ -28,6 +28,15 @@ export type Vehicle = {
   heroPosterUrl?: string
   awards?: Array<{ title: string; description: string }>
   faqs?: Array<{ question: string; answer: string }>
+  safetyFeatures?: Array<{
+    slug: string
+    name: string
+    description: string
+    availability: 'standard_all_trims' | 'standard_select_trims' | 'optional'
+  }>
+  hybridAdvantages?: Array<{ title: string; description: string }>
+  electricAdvantages?: Array<{ title: string; description: string }>
+  trims?: Array<{ name: string; msrp: number; keySpecs: string[] }>
   sourceImageUrl?: string
 }
 
