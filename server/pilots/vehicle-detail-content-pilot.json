@@ -1,0 +1,637 @@
+{
+  "generatedAt": "2026-07-06",
+  "notes": [
+    "Pilot extracted from live Hyundai USA vehicle pages with Playwright.",
+    "Schema-only repo changes were applied separately; this file is a review artifact and is not wired into planner or retrieval flows.",
+    "IONIQ 5 FAQ data was recovered from the page's FAQPage JSON-LD payload during a second extraction pass."
+  ],
+  "vehicles": [
+    {
+      "id": "tucson-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/tucson",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 TUCSON was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 TUCSON received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How reliable is Hyundai TUCSON?",
+          "answer": "Reliability is a big part of our promise to give you the best TUCSON possible. It's why every Hyundai is built with world-class engineering and tested rigorously to meet your highest expectations."
+        },
+        {
+          "question": "Is Hyundai TUCSON a good SUV?",
+          "answer": "TUCSON is our bestselling SUV for a reason. Our designers and engineers really went the extra mile and thought of everything when it came to TUCSON's safety features, tech, comfort, and style."
+        },
+        {
+          "question": "Is there a TUCSON brochure I can download?",
+          "answer": "Of course. For your Hyundai TUCSON brochure, download here."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "After the system slows the vehicle to a stop, it will reactivate if the vehicle in front moves within 3 seconds.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "smart_cruise_control_2",
+          "name": "Smart Cruise Control 2 (SCC2)",
+          "description": "While traveling at a speed set by you, it uses radar to help maintain a safe distance from the car ahead.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist (FCA)",
+          "description": "The moment it detects a slowing or stopped vehicle in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "navigation_based_smart_cruise_control",
+          "name": "Navigation-based Smart Cruise Control (N-SCC) w/ Curve Control",
+          "description": "Navigation-based Smart Cruise Control with Curve Control helps the driver stay at a safe speed on the highway using the navigation system and speed limit signs.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "When a turn signal is activated, Blind-Spot View Monitor displays a live camera feed of the adjacent lane in the digital instrument cluster.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "This feature combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "It can detect oncoming vehicles and toggle between high and low beams accordingly.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you're going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist (RSPA)",
+          "description": "This feature enables your Hyundai to park itself even when you're not inside.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_collision_avoidance_assist_reverse",
+          "name": "Parking Collision-Avoidance Assist - Reverse (PCA-R)",
+          "description": "When you're reversing out of a parking spot, you'll get an audio warning when sensors detect a potential collision with objects directly behind the vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_distance_warning",
+          "name": "Parking Distance Warning - Reverse/ Forward/Side",
+          "description": "Ultrasonic sensors in the bumper can help detect objects you may not be able to see from the driver's seat.",
+          "availability": "standard_select_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 29450,
+          "keySpecs": [
+            "FWD: 28 Combined, 25 City/33 Highway",
+            "AWD: 26 Combined, 24 City/30 Highway",
+            "187-hp 2.5L GDI/MPI 4-cylinder engine"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 30800,
+          "keySpecs": [
+            "FWD: 28 Combined, 25 City/33 Highway",
+            "Hands-free smart liftgate with auto open",
+            "18-inch alloy wheels"
+          ]
+        },
+        {
+          "name": "SEL Plus",
+          "msrp": 31300,
+          "keySpecs": [
+            "FWD: 28 Combined, 25 City/33 Highway",
+            "19-inch alloy wheels",
+            "H-Tex seating surfaces"
+          ]
+        },
+        {
+          "name": "XRT",
+          "msrp": 33475,
+          "keySpecs": [
+            "187-hp 2.5L GDI/MPI 4-cylinder engine",
+            "XRT-exclusive 18-inch alloy wheels",
+            "XRT-exclusive exterior cladding"
+          ]
+        },
+        {
+          "name": "SEL Premium",
+          "msrp": 33800,
+          "keySpecs": [
+            "12.3-inch digital instrument cluster",
+            "12.3-inch touchscreen display with navigation",
+            "H-Tex seating surfaces"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 39425,
+          "keySpecs": [
+            "Leather-trimmed seats",
+            "Panoramic sunroof",
+            "Remote Smart Parking Assist (RSPA)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tucson-hybrid-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/tucson-hybrid",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 TUCSON Hybrid was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor. Excludes TUCSON Plug-in Hybrid."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 TUCSON Hybrid received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program. Excludes TUCSON Plug-in Hybrid."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What is a hybrid SUV?",
+          "answer": "A hybrid SUV has a powertrain that combines a gas engine with an electric motor, which generally provides better MPG and lower emissions. Regenerative braking and the engine recharge the battery, so you never have to plug in."
+        },
+        {
+          "question": "Should I buy a hybrid SUV?",
+          "answer": "If you're looking to save money on fuel, a hybrid SUV can be a smart choice. And with TUCSON Hybrid, you also get the safety and tech features of a gas-only TUCSON along with standard HTRAC All Wheel Drive."
+        },
+        {
+          "question": "How much does a 2026 TUCSON Hybrid cost?",
+          "answer": "The starting MSRP is $32,450. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary."
+        },
+        {
+          "question": "What kind of gas does a 2026 TUCSON Hybrid take?",
+          "answer": "2026 Hyundai TUCSON Hybrid runs on regular unleaded gas. You can use gasoline with an octane rating of 87 or higher."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, this feature uses radars to help maintain a safe distance from the car ahead.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection (FCA-JT)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "navigation_based_smart_cruise_control",
+          "name": "Navigation-based Smart Cruise Control (N-SCC) w/ Curve Control",
+          "description": "Navigation-based Smart Cruise Control with Curve Control helps the driver stay at a safe speed on the highway using the navigation system and speed limit signs.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "This system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "A live camera feed of the lane appears on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "This feature combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "This feature automatically toggles between high and low beams when it detects oncoming vehicles.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you're going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist (RSPA)",
+          "description": "Your Hyundai can back into and pull out of a parking space even when you're not inside.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_collision_avoidance_assist_reverse",
+          "name": "Parking Collision-Avoidance Assist - Reverse (PCA-R)",
+          "description": "When you're reversing out of a parking spot, you'll get an audio warning when sensors detect a potential collision with objects directly behind the vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_distance_warning",
+          "name": "Parking Distance Warning - Reverse/ Forward/Side",
+          "description": "Ultrasonic sensors in the bumper can help detect objects you may not be able to see from the driver's seat.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_attention_warning",
+          "name": "Forward Attention Warning (FAW)",
+          "description": "This safety feature monitors the driver's attentiveness to the road using a driver-facing camera.",
+          "availability": "standard_select_trims"
+        }
+      ],
+      "hybridAdvantages": [
+        {
+          "title": "Miles more fun with hybrid MPG and best-in-class safety features.",
+          "description": "You'll cover plenty of ground with the extra oomph of a hybrid and still feel safer than ever. TUCSON Hybrid has all the SUV capability you're looking for, including standard HTRAC All Wheel Drive, a 12.3-inch touchscreen display, and the latest tech."
+        }
+      ],
+      "trims": [
+        {
+          "name": "Blue SE",
+          "msrp": 32450,
+          "keySpecs": [
+            "38 Combined, 38 City/38 Highway",
+            "Combined 231 hp 1.6L turbocharged GDI 4-cylinder Hybrid engine",
+            "12.3-inch touchscreen display"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 33900,
+          "keySpecs": [
+            "36 Combined, 36 City/37 Highway",
+            "18-inch alloy wheels",
+            "Hands-free smart liftgate with auto open"
+          ]
+        },
+        {
+          "name": "SEL Convenience",
+          "msrp": 34900,
+          "keySpecs": [
+            "36 Combined, 36 City/37 Highway",
+            "12.3-inch digital instrument cluster",
+            "Wireless device charging"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 42075,
+          "keySpecs": [
+            "36 Combined, 36 City/37 Highway",
+            "Blind-Spot View Monitor (BVM)",
+            "Remote Smart Parking Assist (RSPA)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ioniq-5-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/ioniq-5",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 IONIQ 5 was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor. Excludes IONIQ 5 N."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How fast does IONIQ 5 charge?",
+          "answer": "IONIQ 5 can go from 10% to 80% in as little as 20 minutes with 800V/350kW DC ultra-fast charging using the included CCS adapter. With NACS V3/V4 DC Level 3 charging, it takes about 30 minutes. A 240V AC home charger will power up IONIQ 5 from 10% to 100% in about 7 hours and 20 minutes. Actual charging time varies based on factors such as battery level, charger output, settings, and temperature."
+        },
+        {
+          "question": "Is the Hyundai IONIQ 5 a sedan or an SUV?",
+          "answer": "IONIQ 5 is an electric SUV and a compact crossover, offering the best of both worlds."
+        },
+        {
+          "question": "How much range does a 2026 IONIQ 5 have?",
+          "answer": "The 2026 IONIQ 5 offers up to an EPA-estimated 318 miles with Rear Wheel Drive (RWD) trims, up to 290 miles with All Wheel Drive (AWD), and 245 miles for the SE Standard Range trim. Actual range varies based on driving conditions, battery health, and temperature."
+        },
+        {
+          "question": "How to charge IONIQ 5?",
+          "answer": "Locate the charging port on the rear driver's side and open it using the key fob, an inside button, or by pressing the cover. Plug in the charging cable from your home charger or a public station. At public stations, you may need an app or card to start charging. Monitor charging indicators on the dashboard or near the port. When finished, unplug and close the port."
+        },
+        {
+          "question": "Can 2026 IONIQ 5 use a NACS charger?",
+          "answer": "Yes, the 2026 IONIQ 5 includes a NACS port for access to thousands of charging stations. It also comes with a CCS adapter for compatibility with networks like Electrify America and ChargePoint."
+        },
+        {
+          "question": "Is there an IONIQ 5 brochure I can download?",
+          "answer": "Yes, you can download the Hyundai IONIQ 5 brochure from the official Hyundai website."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_avoidance_assist",
+          "name": "Blind-Spot Collision-Avoidance Assist (BCA)",
+          "description": "If your Hyundai detects a vehicle in your blind spot while your turn signal is on, it will alert you and may automatically apply corrective steering assistance to keep you inside the lane.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "A live camera feed of the lane appears on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "This feature automatically toggles between high and low beams when it detects oncoming vehicles.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "This system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward_attention_warning",
+          "name": "Forward Attention Warning (FAW)",
+          "description": "This safety feature monitors the driver's attentiveness to the road using a driver-facing camera.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "safe_exit_assist",
+          "name": "Safe Exit Assist (SEA)",
+          "description": "This innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, this feature uses radars to help maintain a safe distance from the car ahead.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "highway_driving_assist_2",
+          "name": "Highway Driving Assist 2 (HDA 2)",
+          "description": "Highway Driving Assist 2 helps keep you centered in your lane while also maintaining a set speed and distance from the vehicle in front.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you're going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "advanced_rear_occupant_alert",
+          "name": "Advanced Rear Occupant Alert (Advanced ROA)",
+          "description": "As the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_distance_warning_forward_reverse",
+          "name": "Parking Distance Warning - Reverse and Forward",
+          "description": "Ultrasonic sensors in the bumper can help detect objects you may not be able to see from the driver's seat.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_distance_warning_forward_reverse_side",
+          "name": "Parking Distance Warning (PDW) - Forward/Reverse/Side",
+          "description": "Using ultrasonic sensors, it can detect and alert you with visual and audible warnings to help avoid a collision with pedestrians and objects around the vehicle while stopping or low-speed driving.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_collision_avoidance_assist_reverse_forward_side",
+          "name": "Parking Collision-Avoidance Assist - Reverse/Forward/Side (PCA-R/F/S)",
+          "description": "Helps you navigate tight spaces with confidence.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist 2 (RSPA 2)",
+          "description": "This feature enables your Hyundai to park itself, even when you're not inside.",
+          "availability": "standard_select_trims"
+        }
+      ],
+      "electricAdvantages": [
+        {
+          "title": "State Rebates",
+          "description": "Several states, local utilities and others offer additional incentives."
+        },
+        {
+          "title": "No more stopping at the gas pump",
+          "description": "Charge at home, work or one of the growing number of charging stations."
+        },
+        {
+          "title": "No oil changes",
+          "description": "And no transmission fluid maintenance."
+        },
+        {
+          "title": "Zero tailpipe emissions",
+          "description": "Drive toward a greener tomorrow."
+        },
+        {
+          "title": "Quick acceleration",
+          "description": "The electric motor smoothly delivers instant torque."
+        },
+        {
+          "title": "Regenerative braking",
+          "description": "Brakes convert energy into electricity, which helps recharge the battery."
+        },
+        {
+          "title": "Tesla Supercharger compatible",
+          "description": "The 2026 IONIQ 5 comes with a Tesla Supercharger-compatible NACS port and also includes a CCS adapter for other DC fast-charging networks."
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE Standard Range",
+          "msrp": 35000,
+          "keySpecs": [
+            "RWD: EPA-estimated 245-mile combined All-Electric Range",
+            "125 kW (168 hp)",
+            "Ultra-fast charging"
+          ]
+        },
+        {
+          "name": "SE",
+          "msrp": 37500,
+          "keySpecs": [
+            "RWD: EPA-estimated 318-mile All-Electric Range",
+            "AWD: EPA-estimated 290-mile All-Electric Range",
+            "19-inch alloy wheels"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 39800,
+          "keySpecs": [
+            "RWD: EPA-estimated 318-mile All-Electric Range",
+            "Highway Driving Assist 2 (HDA 2)",
+            "Wireless device charging"
+          ]
+        },
+        {
+          "name": "XRT",
+          "msrp": 46275,
+          "keySpecs": [
+            "AWD: EPA-estimated 259-mile All-Electric Range",
+            "HTRAC All Wheel Drive",
+            "+23mm suspension lift with unique suspension tuning and multi-terrain mode"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 45075,
+          "keySpecs": [
+            "RWD: EPA-estimated 318-mile All-Electric Range",
+            "AWD: EPA-estimated 269-mile All-Electric Range",
+            "Premium Head-up Display (HUD)"
+          ]
+        }
+      ]
+    }
+  ]
+}

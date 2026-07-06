@@ -1,0 +1,824 @@
+{
+  "batchId": "batch-01",
+  "methodology": [
+    "FAQPage JSON-LD is checked first for every vehicle before any DOM or text-marker fallback.",
+    "SONATA and SONATA Hybrid are deferred from this batch because Hyundai serves a blended gas-plus-hybrid page shape that should not be silently duplicated into two records."
+  ],
+  "deferredVehicles": [
+    "sonata-2026",
+    "sonata-hybrid-2026"
+  ],
+  "vehicles": [
+    {
+      "id": "elantra-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/elantra",
+      "awards": [
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK",
+          "description": "The 2026 ELANTRA was awarded a 2026 TOP SAFETY PICK by the Insurance Institute for Highway Safety. Excludes ELANTRA N."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 ELANTRA received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program. Excludes ELANTRA N."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Is the Hyundai ELANTRA a good car?",
+          "answer": "The Hyundai ELANTRA offers advanced tech, top safety features, sleek style, and up to 40 MPG highway. It comes with America's Best Warranty (10-year/100,000-mile powertrain). It's a reliable, cost-effective, fuel-efficient, tech-centric sedan many enjoy owning."
+        },
+        {
+          "question": "How much is a Hyundai ELANTRA?",
+          "answer": "The starting MSRP for ELANTRA is $22,625. There are five trims, with the top-end N Line starting at $29,400. MSRP excludes freight, tax, title, and license fees."
+        },
+        {
+          "question": "Is Hyundai ELANTRA Front Wheel Drive?",
+          "answer": "Yes, ELANTRA is a Front Wheel Drive (FWD) vehicle."
+        },
+        {
+          "question": "Is there an ELANTRA brochure I can download?",
+          "answer": "Yes. Download the Hyundai ELANTRA brochure here: https://secure.viewer.zmags.com/publication/11aa4866#/11aa4866/1"
+        },
+        {
+          "question": "How many miles does the Hyundai ELANTRA last?",
+          "answer": "Longevity depends on maintenance, driving habits, and climate. America's Best Warranty backs you with 10 years/100,000 miles powertrain protection plus 5 years/60,000 miles bumper-to-bumper coverage."
+        },
+        {
+          "question": "What kind of oil does a Hyundai ELANTRA take?",
+          "answer": "ELANTRA runs on 5W-20 or 5W-30 motor oil. Synthetic oil is recommended for engine protection and performance."
+        },
+        {
+          "question": "Does the Hyundai ELANTRA have a spare tire?",
+          "answer": "The 2026 ELANTRA comes standard with a temporary spare tire located in the trunk under the cargo floor."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "Constantly turning your high beams off and on can be a hassle, which is why this thoughtful feature automatically does it for you.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection (FCA-JT)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, this feature uses radars to help maintain a safe distance from the car ahead.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature, available on select vehicles, helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 22625,
+          "keySpecs": [
+            "31 City/40 Hwy/35 Combined",
+            "147-hp 2.0L 4-cylinder engine",
+            "Wireless Android Auto™ & Apple CarPlay®"
+          ]
+        },
+        {
+          "name": "SEL Sport",
+          "msrp": 23750,
+          "keySpecs": [
+            "30 City/40 Hwy/34 Combined",
+            "147-hp 2.0L 4-cylinder engine",
+            "Gloss Black 17-inch alloy wheels"
+          ]
+        },
+        {
+          "name": "SEL Sport Premium",
+          "msrp": 25075,
+          "keySpecs": [
+            "30 City/40 Hwy/34 MPG Combined",
+            "147-hp 2.0L 4-cylinder engine",
+            "Power sunroof"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 27175,
+          "keySpecs": [
+            "30 City/40 Hwy/34 Combined",
+            "147-hp 2.0L 4-cylinder engine",
+            "Bose® Premium Audio"
+          ]
+        },
+        {
+          "name": "N Line",
+          "msrp": 29400,
+          "keySpecs": [
+            "28 City/35 Hwy/31 Combined",
+            "201-hp 1.6L Turbo GDI 4-cylinder",
+            "18-inch alloy wheels"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elantra-hybrid-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/elantra-hybrid",
+      "awards": [
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK",
+          "description": "The 2026 ELANTRA Hybrid was awarded a 2026 TOP SAFETY PICK by the Insurance Institute for Highway Safety."
+        },
+        {
+          "title": "Best Hybrid Car for the Money by U.S. News & World Report",
+          "description": "The 2025 Hyundai ELANTRA Hybrid was named Best Hybrid Car for the Money by U.S. News & World Report."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 ELANTRA Hybrid received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How many gallons of gas does a Hyundai ELANTRA Hybrid hold?",
+          "answer": "The Hyundai ELANTRA Hybrid can hold up to 11 gallons of gas. With a powertrain that can get you up to 58 MPG Highway,* those 11 gallons can really go the distance, and then some."
+        },
+        {
+          "question": "How do hybrid cars work?",
+          "answer": "The ELANTRA Hybrid's powertrain is comprised of a drive motor, generator, and lithium polymer battery pack. The traditional engine powers the generator as you drive, converting mechanical energy into electricity. ELANTRA Hybrid also has regenerative braking, which helps charge the battery by converting braking energy into electric power. The end result is a highly fuel-efficient, go-the-distance sedan."
+        },
+        {
+          "question": "Is ELANTRA Hybrid a good car?",
+          "answer": "The Hyundai ELANTRA Hybrid has plenty of available and standard tech, along with top-notch safety features. Its sleek, futuristic style is easy on the eyes. And with up to an EPA-estimated 58 MPG Highway*, it’s easy on the wallet. ELANTRA Hybrid also comes with America’s Best Warranty, including a 10-year or 100,000-mile (whichever comes first) Powertrain Limited Warranty. All in all, it's a reliable, cost-effective, highly fuel-efficient, tech-centric sedan many enjoy owning."
+        },
+        {
+          "question": "Is ELANTRA Hybrid a plug-in?",
+          "answer": "No, ELANTRA Hybrid is not a plug-in hybrid. If you are searching for a plug-in hybrid, we suggest looking into the all-purpose TUCSON Plug-in Hybrid: https://www.hyundaiusa.com/us/en/vehicles/tucson-plug-in-hybrid."
+        },
+        {
+          "question": "Is there an ELANTRA Hybrid brochure I can download?",
+          "answer": "Of course. For your Hyundai ELANTRA Hybrid brochure, download here: https://secure.viewer.zmags.com/publication/11aa4866#/11aa4866/1."
+        },
+        {
+          "question": "Do you have to plug in a hybrid car?",
+          "answer": "A hybrid battery doesn’t have to be plugged into an outlet. Instead, it’s charged by the gas engine and through regenerative braking, which captures energy during braking or deceleration and turns it into electricity."
+        },
+        {
+          "question": "How long do hybrid car batteries last?",
+          "answer": "Hybrid battery longevity depends on many different factors, from driving habits to climate conditions. But with our Limited Battery Warranty, you can drive with confidence knowing your Hyundai hybrid battery is covered for 10 years/100,000 miles."
+        },
+        {
+          "question": "Do hybrid cars need oil changes?",
+          "answer": "Hybrid cars like ELANTRA Hybrid still need oil changes because they have a gas engine. Always follow Hyundai’s recommended maintenance schedule to keep your hybrid running efficiently."
+        },
+        {
+          "question": "What is the difference between hybrid and electric cars?",
+          "answer": "Hybrid cars like ELANTRA Hybrid use both a gas engine and an electric motor, recharging automatically as you drive. All-electric vehicles run on battery power alone and need to be plugged in to charge."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist w/ Car/Pedestrian/Cyclist Detection & Junction Turning",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "Constantly turning your high beams off and on can be a hassle, which is why this thoughtful feature automatically does it for you.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, this feature uses radars to help maintain a safe distance from the car ahead.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature, available on select vehicles, helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues, and now steering wheel haptic feedback, if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "hybridAdvantages": [
+        {
+          "title": "Better MPG",
+          "description": "At lower speeds, the vehicle uses more electric power and less gas."
+        },
+        {
+          "title": "Regenerative braking",
+          "description": "Brakes convert energy into electric power, which helps recharge the battery."
+        },
+        {
+          "title": "Cost savings",
+          "description": "Spending less at the gas pump could potentially lead to cost savings over time."
+        },
+        {
+          "title": "Lower emissions",
+          "description": "A hybrid is partially powered by an electric battery, which can help reduce tailpipe emissions."
+        },
+        {
+          "title": "Hybrid performance",
+          "description": "With the power and torque from a combined gas engine and electric motor, performance is both responsive and fun."
+        },
+        {
+          "title": "No plugging in",
+          "description": "Hybrids recharge their batteries using regenerative braking and the engine—so there’s no need to plug in."
+        }
+      ],
+      "trims": [
+        {
+          "name": "Blue",
+          "msrp": 25450,
+          "keySpecs": [
+            "51 City/58 Hwy/54 Combined",
+            "1.6L GDI 4-cylinder hybrid powertrain",
+            "Proximity Key Entry w/ Push Button Start"
+          ]
+        },
+        {
+          "name": "SEL Sport",
+          "msrp": 27425,
+          "keySpecs": [
+            "49 City/52 Hwy/50 Combined",
+            "1.6L GDI 4-cylinder hybrid powertrain",
+            "10.25-inch touchscreen navigation"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 29800,
+          "keySpecs": [
+            "49 City/52 Hwy/50 Combined",
+            "1.6L GDI 4-cylinder hybrid powertrain",
+            "Integrated Memory System (IMS)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ioniq-6-2025",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/ioniq-6",
+      "awards": [
+        {
+          "title": "2025 Best Electric Car by U.S. News & World Report",
+          "description": "The 2025 Hyundai IONIQ 6 was named Best Electric Car by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2025 IIHS TOP SAFETY PICK+",
+          "description": "The 2025 IONIQ 6 was awarded a 2025 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization’s top honor."
+        },
+        {
+          "title": "2024 Best Electric Car",
+          "description": "The 2024 Hyundai IONIQ 6 was named Best Electric Car by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2024 IIHS TOP SAFETY PICK+",
+          "description": "The 2024 IONIQ 6 was awarded TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization’s top honor."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Is IONIQ 6 electric?",
+          "answer": "Yes. IONIQ 6 is one of three Hyundai models—including IONIQ 5 and IONIQ 5 N—that are only available with a battery-electric powertrain. You can view our full range of electrified models here."
+        },
+        {
+          "question": "How much does the IONIQ 6 cost?",
+          "answer": "The 2025 IONIQ 6 starts at an MSRP of $37,750 for the SE Standard Range trim, and goes up to $54,500 for the Limited trim with Dual-Motor AWD (not including freight charges, tax, title, license fees, or any optional or accessory items)."
+        },
+        {
+          "question": "Is the IONIQ 6 AWD?",
+          "answer": "IONIQ 6 is available in Rear Wheel Drive (RWD) and Dual-Motor All Wheel Drive (AWD) models. AWD is optional on SE, SEL and Limited trims, while the SE Standard Range trim is RWD only."
+        },
+        {
+          "question": "Does IONIQ 6 qualify for a tax credit?",
+          "answer": "IONIQ 6 does not qualify for a federal clean vehicle tax credit, however it may qualify for state or local tax credits or incentives. To offset not qualifying for the federal clean vehicle tax credit, dealerships have competitively priced the IONIQ 6 versus its competitors. Contact a dealer near you for pricing information, and please check with your state and/or local government to see if a fully electric vehicle (EV) like the IONIQ 6 qualifies for state or local tax credits or incentives in your area. For additional information regarding state and utility incentives see: https://afdc.energy.gov/laws."
+        },
+        {
+          "question": "When will IONIQ 6 be available?",
+          "answer": "IONIQ 6 is currently available at select dealers in all 50 states except Wyoming."
+        },
+        {
+          "question": "What is the range of the Hyundai IONIQ 6?",
+          "answer": "The 2025 IONIQ 6 can reach up to an EPA-estimated 342-mile driving range for 2025 IONIQ 6 SE Long Range RWD; EPA-estimated 316-mile driving range for IONIQ 6 SE Long Range AWD; EPA-estimated 291-mile driving range for IONIQ 6 SEL RWD and IONIQ 6 Limited RWD; EPA-estimated 270-mile driving range for IONIQ 6 SEL AWD and IONIQ 6 Limited AWD; and EPA-estimated 240-mile driving range for IONIQ 6 SE Standard Range RWD. All figures are EPA estimates and based on a fully charged battery. For comparison purposes only. Battery capacity decreases with time and use. Actual range will vary based on a number of factors, including vehicle options, driving conditions and habits, vehicle and battery's condition, battery temperature and outside temperature."
+        },
+        {
+          "question": "Does Hyundai IONIQ 6 have Autopilot?",
+          "answer": "No. Autopilot is a proprietary technology that is only available on Tesla vehicles. However, while IONIQ 6 doesn't offer full autonomy, it does offer a host of semi-autonomous driving technologies as standard equipment. SE models include technology like Highway Driving Assist (HDA), Lane Following Assist (LFA) and Smart Cruise Control (SCC) with Stop & Go, which all work together to help keep you centered in your lane while driving at the right highway speeds at a safe distance behind the vehicle ahead of you. SEL and Limited models add Highway Driving Assist II (HDA ll), which enables automatic lane changes when you use your turn signal at 37 mph or higher, and Smart Cruise Control (SCC) with Stop & Go + Machine Learning, which tailors the SCC to mimic your unique driving tendencies for acceleration and distance from the vehicle ahead. Limited trim models also come with Remote Smart Parking Assist (RSPA), which enables your IONIQ 6 to park itself into and out of a parking spot."
+        },
+        {
+          "question": "Does IONIQ 6 have wireless Apple CarPlay®?",
+          "answer": "No. While Apple CarPlay® and Android Auto™ are standard on every trim, you will need to plug your compatible device into a USB port to access these features."
+        },
+        {
+          "question": "Does IONIQ 6 have a Head-up Display?",
+          "answer": "Yes. A Head-up Display is a new addition for the 2025 model year and comes standard on the IONIQ 6 Limited trim."
+        },
+        {
+          "question": "How to charge IONIQ 6?",
+          "answer": "There are multiple ways to charge IONIQ 6, each with its own advantages and charging speeds. For more, including learning about how different charge settings can help prolong battery life and performance, please watch this video."
+        },
+        {
+          "question": "What is the best way to charge IONIQ 6 at home?",
+          "answer": "For home charging, Hyundai recommends purchasing a Level 2 home charger and having it professionally installed. Level 2 charging lets you charge up to 9 times faster than with a conventional 110-volt outlet, plus it comes with many other benefits. For example, most Level 2 chargers can be programmed to charge your vehicle at specific times of day, such as overnight when electricity rates are lower. Visit our Hyundai Home page for more and to learn about the Level 2 ChargePoint® Home Flex EV charger."
+        },
+        {
+          "question": "Does the 2025 IONIQ 6 come with a NACS adapter?",
+          "answer": "Starting in early 2025, Hyundai will offer an NACS adapter to owners of existing and future Hyundai EVs with a CCS port. This will give you more charging options than ever, expanding our charging network to 32,000 DC fast chargers nationwide."
+        },
+        {
+          "question": "Is there an IONIQ 6 brochure I can download?",
+          "answer": "Of course. For your Hyundai IONIQ 6 brochure, download here."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, this feature uses radars to help maintain a safe distance from the car ahead.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "Combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "When you signal to change lanes, a live camera feed of the lane will appear on the digital instrument gauge display.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_collision_avoidance_assist_reverse_forward_side",
+          "name": "Parking Collision-Avoidance Assist – Reverse, Forward & Side (PCA-R/F/S)",
+          "description": "When you’re exiting a parking spot, you’ll get an audio warning when sensors detect a potential collision at the rear, front or even side of the vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "highway_driving_assist_2",
+          "name": "Highway Driving Assist 2 (HDA 2)",
+          "description": "When actively engaged with Smart Cruise Control or Lane Following Assist, it automatically helps keep you centered in your lane and traveling at a safe distance behind the car ahead.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "Constantly turning your high beams off and on can be a hassle, which is why this thoughtful feature automatically does it for you.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist w/ Car/Pedestrian/Cyclist Detection & Junction Turning (FCA-JT)",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE Standard Range",
+          "msrp": 37850,
+          "keySpecs": [
+            "RWD: Estimated 240-mile All-Electric Range",
+            "RWD: 111 kW (149 hp)",
+            "Ultra-fast charging capability"
+          ]
+        },
+        {
+          "name": "SE",
+          "msrp": 42800,
+          "keySpecs": [
+            "RWD: Estimated 342-mile All-Electric Range",
+            "Dual-Motor AWD: Estimated 316-mile All-Electric Range",
+            "Dual-Motor AWD: 74 kW + 165 kW (320 hp)"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 45600,
+          "keySpecs": [
+            "RWD: Estimated 291-mile All-Electric Range",
+            "Dual-Motor AWD: Estimated 270-mile All-Electric Range",
+            "Dual-Motor AWD: 74 kW + 165 kW (320 hp)"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 51100,
+          "keySpecs": [
+            "RWD: Estimated 291-mile All-Electric Range",
+            "Dual-Motor AWD: Estimated 270-mile All-Electric Range",
+            "Dual-Motor AWD: 74 kW + 165 kW ( 320 hp)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kona-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/kona",
+      "awards": [
+        {
+          "title": "America’s Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America’s Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 KONA was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor. Excludes KONA Electric."
+        },
+        {
+          "title": "Kelley Blue Book’s KBB.com 2025 Best Buy",
+          "description": "2025 Hyundai KONA is the Best Buy of the Year among Subcompact SUVs according to Kelley Blue Book’s KBB.com."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Is Hyundai KONA an AWD vehicle?",
+          "answer": "While Front Wheel Drive (FWD) is standard for KONA, HTRAC All Wheel Drive (AWD) is an available option for each of its four trims."
+        },
+        {
+          "question": "Is a Hyundai KONA an SUV?",
+          "answer": "Absolutely! KONA may be fun-sized for the city, but it’s a capable SUV that can hold its own when the terrain or conditions are less than ideal—especially when equipped with available HTRAC All Wheel Drive. Plus, it gives you everything you want in a compact SUV, including plenty of space for passengers and flexibility for all your adventure gear."
+        },
+        {
+          "question": "Does Hyundai KONA have wireless Apple CarPlay®?",
+          "answer": "Yes. Wireless Apple CarPlay® and Android Auto™ are standard on every trim."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "After the system slows the vehicle to a stop, it will reactivate if the vehicle in front moves within 3 seconds.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "Combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection and Direct Oncoming (FCA-JT DO)",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues, and now steering wheel haptic feedback, if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, a visual warning in the instrument cluster reminds you to check the rear seats before exiting.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "parking_distance_warning_forward_side_reverse_with_contour_warning",
+          "name": "Parking Distance Warning (PDW) – Forward/Side/Reverse with Contour Warning",
+          "description": "This feature provides a visual and audible warning to avoid a collision with pedestrians and objects around the vehicle while stopping or low speed driving.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "Constantly turning your high beams off and on can be a hassle, which is why this thoughtful feature automatically does it for you.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist (RSPA)",
+          "description": "Just push and hold your Smart Key button, and your Hyundai can back into and pull out of a parking space—even when you're not inside.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "parking_collision_avoidance_assist_reverse_forward_side",
+          "name": "Parking Collision-Avoidance Assist – Reverse/Forward/Side (PCA-R/F/S)",
+          "description": "Helps you navigate tight spaces with confidence.",
+          "availability": "standard_select_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 25500,
+          "keySpecs": [
+            "FWD: 29 City/34 Hwy/31 Combined",
+            "AWD: 27 City/29 Hwy/28 Combined",
+            "147-hp 2.0L MPI 4-cylinder engine"
+          ]
+        },
+        {
+          "name": "SEL Sport",
+          "msrp": 26825,
+          "keySpecs": [
+            "FWD: 28 City/35 Hwy/31 Combined",
+            "AWD: 26 City/29 Hwy/27 Combined",
+            "147-hp 2.0L MPI 4-cylinder engine"
+          ]
+        },
+        {
+          "name": "SEL Premium",
+          "msrp": 28425,
+          "keySpecs": [
+            "FWD: 26 City/31 Hwy/28 Combined",
+            "AWD: 25 City/28 Hwy/26 Combined",
+            "190-hp 1.6L turbocharged GDI 4-cylinder engine"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 32535,
+          "keySpecs": [
+            "FWD: 26 City/31 Hwy/28 Combined",
+            "AWD: 25 City/28 Hwy/26 Combined",
+            "190-hp 1.6L turbocharged GDI 4-cylinder engine"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "venue-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/venue",
+      "awards": [
+        {
+          "title": "America’s Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America’s Best SUV Brand by U.S. News & World Report."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What is a subcompact SUV?",
+          "answer": "Subcompact vehicles typically have a combined interior volume of 85-99 cubic feet. VENUE has more room for passengers and cargo, with a combined interior volume of 110.6 cubic feet."
+        },
+        {
+          "question": "Is Hyundai VENUE a good car?",
+          "answer": "Absolutely. People love that our subcompact SUV doesn’t compromise on any of the tech. In fact, you might be amazed at the great tech and safety features in every VENUE."
+        },
+        {
+          "question": "How much is a Hyundai VENUE?",
+          "answer": "The starting MSRP for the 2026 Hyundai VENUE is $20,550. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration"
+        },
+        {
+          "question": "Does Hyundai VENUE come with AWD?",
+          "answer": "No."
+        },
+        {
+          "question": "Does Hyundai VENUE have Apple CarPlay?",
+          "answer": "Absolutely. Every VENUE trim has wireless Apple CarPlay, standard, so there’s never any cords to clutter your cabin. Apple CarPlay is a registered trademark of Apple Inc."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "optional"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "high_beam_assist",
+          "name": "High Beam Assist (HBA)",
+          "description": "Constantly turning your high beams off and on can be a hassle, which is why this thoughtful feature automatically does it for you.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_warning",
+          "name": "Rear Cross-Traffic Collision Warning (RCCW)",
+          "description": "To help make reversing safer, especially when you’re backing out of a parking space with limited visibility, the Rear Cross-Traffic Collision Warning lets you know if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 20550,
+          "keySpecs": [
+            "31 MPG Combined, 29 City/33 Hwy",
+            "121-hp 1.6L DPI 4-cylinder engine",
+            "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 22825,
+          "keySpecs": [
+            "31 MPG Combined, 29 City/33 Hwy",
+            "121-hp 1.6L DPI 4-cylinder engine",
+            "Heated front seats"
+          ]
+        },
+        {
+          "name": "SEL w/ 2-Tone Roof",
+          "msrp": 22600,
+          "keySpecs": [
+            "31 MPG Combined, 29 City/33 Hwy",
+            "121-hp 1.6L DPI 4-cylinder engine",
+            "Exclusive two-tone contrasting roof"
+          ]
+        }
+      ]
+    }
+  ]
+}

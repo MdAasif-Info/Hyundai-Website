@@ -1,0 +1,628 @@
+{
+  "batchId": "batch-02",
+  "methodology": [
+    "FAQPage JSON-LD is checked first for every vehicle before any DOM or text-marker fallback.",
+    "npm run validate:vehicle-detail-artifacts is used as a guardrail so placeholder FAQ answers are flagged before a batch is treated as review-ready.",
+    "Trim MSRP values were taken from Hyundai's compare-trims dropdown metadata; keySpecs are normalized from stable authored page content where the compare widget did not expose trim-specific bullet data reliably."
+  ],
+  "deferredVehicles": [
+    "sonata-2026",
+    "sonata-hybrid-2026"
+  ],
+  "anomalies": [
+    "SANTA FE and SANTA FE Hybrid share one compare-trims DOM cluster, but the dropdown analytics still cleanly separate gas and hybrid trims by nameplate.",
+    "SANTA FE Hybrid FAQ JSON-LD appears stale on the live source page: multiple FAQ entries still reference model year 2025 and older pricing even though the page itself is the 2026 vehicle page.",
+    "SANTA CRUZ FAQ JSON-LD says the starting MSRP is $29,500, while the compare-trims metadata and seed catalog both show $29,750 for the SE trim; the source-authored FAQ wording is retained here and should be treated as a content issue to review later.",
+    "TUCSON Plug-in Hybrid only surfaced one clean awards card on the live page during this pass; no second authored award block was extracted confidently enough to include."
+  ],
+  "vehicles": [
+    {
+      "id": "tucson-phev-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/tucson-plug-in-hybrid",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What is a compact SUV?",
+          "answer": "As the name suggests, a compact SUV is a small, nimble sport utility vehicle. Great examples of these agile, fun-to-drive compact SUVs include: Hyundai VENUE, the small SUV with big city hustle; Hyundai KONA, the mighty SUV that does it all; and Hyundai TUCSON, the modern adventure SUV."
+        },
+        {
+          "question": "How do you charge Hyundai TUCSON Plug-in Hybrid at home?",
+          "answer": "Charging your TUCSON Plug-in Hybrid at home is as easy as connecting the included 110V charging cable to an outlet. In case you don’t have a home charger and want to charge outside of your home, please note this vehicle uses an industry-standard SAE J1772 charging port."
+        },
+        {
+          "question": "How long does it take to charge Hyundai TUCSON Plug-in Hybrid?",
+          "answer": "It will normally take just under two hours to charge your Hyundai TUCSON Plug-in Hybrid while using a Level 2 240V charger (sold separately). If using a standard 110V charger, the estimated charging time is about 10 hours. Actual charging time varies based on a number of factors, including current battery charge level, output of the charging unit, vehicle and battery settings, battery temperature and outside temperature. Level 2 240V charger and cable are not included."
+        },
+        {
+          "question": "Are there any plug-in hybrid SUVs?",
+          "answer": "Yes! TUCSON Plug-in Hybrid. There are others as well, but the new 2025 Hyundai TUCSON Plug-in Hybrid has more advanced safety features than Toyota RAV4 Plug-in Hybrid and Ford Escape Plug-in Hybrid."
+        },
+        {
+          "question": "When will TUCSON Plug-in Hybrid be available?",
+          "answer": "TUCSON Plug-in Hybrid is available now."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection (FCA-JT)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, this feature uses radars to help maintain a safe distance from the car ahead.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "smart_cruise_control_2",
+          "name": "Smart Cruise Control 2 (SCC2)",
+          "description": "While traveling at a speed set by you, it uses radar to help maintain a safe distance from the car ahead.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "navigation_based_smart_cruise_control",
+          "name": "Navigation-based Smart Cruise Control (N-SCC) w/ Curve Control",
+          "description": "Navigation-based Smart Cruise Control with Curve Control helps the driver stay at a safe speed on the highway using the navigation system and speed limit signs.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio and visual cues, and now steering wheel haptic feedback, if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature, available on select vehicles, helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "driver_attention_warning",
+          "name": "Driver Attention Warning (DAW)",
+          "description": "To help prevent potential accidents, this system monitors your driving patterns to detect drowsy or inattentive driving.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist (RSPA)",
+          "description": "This enables your Hyundai to park itself, even when you're not inside.",
+          "availability": "standard_select_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SEL",
+          "msrp": 40325,
+          "keySpecs": [
+            "261 combined hp plug-in hybrid powertrain",
+            "Up to 32-mile all-electric range",
+            "HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 48550,
+          "keySpecs": [
+            "261 combined hp plug-in hybrid powertrain",
+            "Up to 32-mile all-electric range",
+            "HTRAC All Wheel Drive"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "santa-fe-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/santa-fe",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 SANTA FE was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What is a compact SUV?",
+          "answer": "At Hyundai, a compact SUV is simply a smaller size SUV that still packs the punch of a full-on SUV. It has SUV capability and versatility, and the added bonus of a nimble spryness you get with a smaller compact. Check out some of the other compact SUVs in our lineup at https://www.hyundaiusa.com/us/en/compact-suvs."
+        },
+        {
+          "question": "What SUVs have three rows and 7-passenger seating?",
+          "answer": "Hyundai SANTA FE has three rows so you have plenty of room for up to 7 passengers and their gear. We also have our PALISADE with three rows standard for up to 8 passengers, and available 2nd-row captain’s chairs for 7-passenger seating. Learn more here."
+        },
+        {
+          "question": "What does HTRAC mean on a Hyundai Santa Fe?",
+          "answer": "HTRAC refers to our most advanced All Wheel Drive system, HTRAC AWD (Hyundai TRACtion All Wheel Drive), which is available on most of our SUVs. HTRAC AWD can give you better traction in rougher road terrain and weather conditions, and helps your vehicle keep its grip on slippery curves and corners. Learn more at https://www.hyundaiusa.com/us/en/awd."
+        },
+        {
+          "question": "Is there a SANTA FE brochure I can download?",
+          "answer": "Of course. For your Hyundai SANTA FE brochure, download here."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "Helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "highway_driving_assist_2",
+          "name": "Highway Driving Assist 2 (HDA 2)",
+          "description": "Highway Driving Assist 2 helps keep you centered in your lane while also maintaining a set speed and distance from the vehicle in front.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist (RSPA)",
+          "description": "Just push and hold your Smart Key button, and your Hyundai can back into and pull out of a parking space—even when you're not inside.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "When you signal to change lanes, a live camera feed of the lane will appear on the digital instrument gauge display.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "Combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_assist",
+          "name": "Safe Exit Assist (SEA)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "advanced_rear_occupant_alert",
+          "name": "Advanced Rear Occupant Alert (Advanced ROA)",
+          "description": "When the vehicle is parked and the engine has been turned off, the Advanced Rear Occupant Alert can help to alert the driver if it detects movement from a child or pet.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection (FCA-JT)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist_enhancements",
+          "name": "Forward Collision-Avoidance Assist Enhancements (Junction Crossing, Lane Change Oncoming, Lane Change Side, Evasive Steering Assist)",
+          "description": "This suite of high-tech preventive safety systems consider the safety of the vehicle, oncoming vehicles, pedestrians, and cyclists.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_avoidance_assist",
+          "name": "Blind-Spot Collision-Avoidance Assist (BCA)",
+          "description": "If your Hyundai detects a vehicle in your blind spot while your turn signal is on, it will alert you and may automatically apply the left or right front brake before you change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 35050,
+          "keySpecs": [
+            "277-hp turbocharged 2.5L engine",
+            "Three-row seating for up to 7",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 37590,
+          "keySpecs": [
+            "277-hp turbocharged 2.5L engine",
+            "Three-row seating for up to 7",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "XRT",
+          "msrp": 42040,
+          "keySpecs": [
+            "277-hp turbocharged 2.5L engine",
+            "Three-row seating for up to 7",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 44600,
+          "keySpecs": [
+            "277-hp turbocharged 2.5L engine",
+            "Three-row seating for up to 7",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "Calligraphy",
+          "msrp": 47600,
+          "keySpecs": [
+            "277-hp turbocharged 2.5L engine",
+            "Three-row seating for up to 7",
+            "Available HTRAC All Wheel Drive"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "santa-fe-hybrid-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/santa-fe-hybrid",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 SANTA FE Hybrid was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How much does the 2025 SANTA FE Hybrid SUV cost?",
+          "answer": "Pricing starts at MSRP $37,200 for the SEL trim and $44,100 for the Limited trim. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration."
+        },
+        {
+          "question": "Is 2025 SANTA FE Hybrid a good SUV?",
+          "answer": "SANTA FE Hybrid has everything you love about SANTA FE, amazing safety, tech, comfort, and capability plus available HTRAC All Wheel Drive. Performance is strong too, thanks to the combined 231 horsepower from the gas engine and electric motor. What’s more, SANTA FE Hybrid can help you save money on fuel because a hybrid can use less gas than a traditional gas SUV. HTRAC AWD is available on all trims. 2025 SANTA FE Hybrid SEL, Limited and Calligraphy FWD: 36 City/35 Highway/36 Combined MPG. 2025 SANTA FE Hybrid SEL, Limited and Calligraphy AWD: 35 City/34 Highway/34 Combined MPG. All figures are EPA estimates and for comparison purposes only. Actual mileage may vary with options, driving conditions, driving habits and vehicle's condition."
+        },
+        {
+          "question": "Do I have to plug in the SANTA FE Hybrid?",
+          "answer": "No. SANTA FE Hybrid uses a powertrain combination of a gas engine and electric motor."
+        },
+        {
+          "question": "Does SANTA FE Hybrid qualify for a tax credit?",
+          "answer": "SANTA FE Hybrid does not qualify for a federal clean vehicle tax credit, however it may qualify for state or local tax credits or incentives. To offset not qualifying for the federal clean vehicle tax credit, dealerships have competitively priced the SANTA FE versus its competitors. Contact a dealer near you for pricing information, and please check with your state and/or local government to see if SANTA FE Hybrid qualifies for state or local tax credits or incentives in your area. For additional information regarding state and utility incentives, see: https://afdc.energy.gov/laws. A tax credit is a potential future benefit and is not applied at the time of purchase and depends on individual tax liability and other factors. Tax incentives are not within Hyundai's control and are subject to change or expire without notice. Tax incentives are referenced for informational purposes only. This information does not constitute tax, financial or legal advice. Please consult with your tax, financial or legal professional to determine eligibility, amount of incentives available, if any, and further details."
+        },
+        {
+          "question": "Where is SANTA FE Hybrid assembled?",
+          "answer": "SANTA FE Hybrid is assembled from domestic and foreign-sourced parts at Hyundai Motor Manufacturing Alabama, LLC, Hyundai's first assembly and manufacturing plant in the United States. 2025 SANTA FE Hybrid is assembled in Alabama from domestic and foreign sourced parts."
+        },
+        {
+          "question": "Is there a SANTA FE brochure I can download?",
+          "answer": "Of course. For your Hyundai SANTA FE brochure, download here."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "Helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "highway_driving_assist_2",
+          "name": "Highway Driving Assist 2 (HDA 2)",
+          "description": "Highway Driving Assist 2 helps keep you centered in your lane while also maintaining a set speed and distance from the vehicle in front.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "remote_smart_parking_assist",
+          "name": "Remote Smart Parking Assist (RSPA)",
+          "description": "Just push and hold your Smart Key button, and your Hyundai can back into and pull out of a parking space—even when you're not inside.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "When you signal to change lanes, a live camera feed of the lane will appear on the digital instrument gauge display.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "Combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_assist",
+          "name": "Safe Exit Assist (SEA)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist and Junction Turning Detection (FCA-Ped)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist_2",
+          "name": "Forward Collision-Avoidance Assist 2 (FCA 2)",
+          "description": "Forward Collision-Avoidance Assist 2 includes Pedestrian, Cyclist, Junction Turning, Junction Crossing, Lane-Change Oncoming, Lane-Change Side and Evasive Steering Assist.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_avoidance_assist",
+          "name": "Blind-Spot Collision-Avoidance Assist (BCA)",
+          "description": "If your Hyundai detects a vehicle in your blind spot while your turn signal is on, it will alert you and may automatically apply the left or right front brake before you change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "smart_cruise_control",
+          "name": "Smart Cruise Control (SCC) with Stop & Go",
+          "description": "While traveling at a speed set by you, it uses a radar to maintain a safe distance from the car ahead.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 36400,
+          "keySpecs": [
+            "231 combined hp hybrid powertrain",
+            "Up to EPA-est. 36 MPG combined",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 38690,
+          "keySpecs": [
+            "231 combined hp hybrid powertrain",
+            "Up to EPA-est. 36 MPG combined",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 45700,
+          "keySpecs": [
+            "231 combined hp hybrid powertrain",
+            "Up to EPA-est. 36 MPG combined",
+            "Available HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "Calligraphy",
+          "msrp": 48700,
+          "keySpecs": [
+            "231 combined hp hybrid powertrain",
+            "Up to EPA-est. 36 MPG combined",
+            "Available HTRAC All Wheel Drive"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "santa-cruz-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/santa-cruz",
+      "awards": [
+        {
+          "title": "2025 IIHS TOP SAFETY PICK",
+          "description": "The 2026 Hyundai SANTA CRUZ is a 2025 IIHS TOP SAFETY PICK, delivering proven protection and peace of mind on every drive."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 SANTA CRUZ received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How much does the 2026 Hyundai SANTA CRUZ cost?",
+          "answer": "The starting MSRP for the 2026 SANTA CRUZ is $29,500. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration."
+        },
+        {
+          "question": "How reliable is the Hyundai SANTA CRUZ?",
+          "answer": "Hyundai SANTA CRUZ is there for all the adventures you can pack in a day. Hyundai also has outstanding warranties covering SANTA CRUZ with a 5-Year/60,000-Mile New Vehicle Limited Warranty and a 10-Year/100,000-Mile Powertrain Limited Warranty. See your Hyundai dealer and HyundaiUSA.com/Assurance for details and limitations regarding Hyundai’s Powertrain Limited Warranty and New Vehicle Limited Warranty. Comparative claim based on comparison of warranty specifications on manufacturer websites."
+        },
+        {
+          "question": "When was the first Hyundai SANTA CRUZ launched?",
+          "answer": "SANTA CRUZ was released in 2021 for the 2022 model year, and was the first four-door pickup truck sold by Hyundai in the North American market."
+        },
+        {
+          "question": "How much can Hyundai SANTA CRUZ tow?",
+          "answer": "Hyundai SANTA CRUZ Limited and XRT trims have a 281-hp 2.5L turbocharged engine and can tow trailers up to 5,000 pounds. Trailers must be fitted with their own braking systems, independent of SANTA CRUZ, so they’re able to assist with braking. Towing capacity varies by configuration. 5,000 lb. maximum towing capacity requires SANTA CRUZ XRT or Limited trim and installation of aftermarket towing equipment. See Owner’s Manual for proper use and additional information."
+        },
+        {
+          "question": "Does Hyundai SANTA CRUZ have a hybrid model?",
+          "answer": "Currently, there is no hybrid version of Hyundai SANTA CRUZ."
+        },
+        {
+          "question": "Where can I buy a Hyundai SANTA CRUZ?",
+          "answer": "You can build the SANTA CRUZ of your dreams, search inventory and find your nearest dealer at HyundaiUSA.com. If a dealer participates in Hyundai Click to Buy, you can complete the entire shopping process online and have your new SANTA CRUZ delivered to your door. Vehicle delivery available from participating dealers only. May not be available in your local area."
+        },
+        {
+          "question": "How big is the SANTA CRUZ truck bed?",
+          "answer": "SANTA CRUZ truck bed is 27.0 cubic feet in volume. It is 52.1 inches long, 53.9 inches at its maximum width, 42.7 inches between wheelwells, and 19.2 inches deep."
+        },
+        {
+          "question": "Does Hyundai SANTA CRUZ have 4-wheel drive?",
+          "answer": "HTRAC All Wheel Drive comes standard on SANTA CRUZ Limited and XRT, and is an available feature on SE, SEL and SEL Activity trims."
+        },
+        {
+          "question": "Where is Hyundai SANTA CRUZ made?",
+          "answer": "Our SANTA CRUZ compact pickup truck is assembled in the USA at Hyundai Motor Manufacturing Alabama using domestic and foreign sourced parts."
+        },
+        {
+          "question": "Is there a SANTA CRUZ brochure I can download?",
+          "answer": "Of course. For your Hyundai SANTA CRUZ brochure, download here."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection (FCA-JT)",
+          "description": "When the system detects a vehicle or pedestrian ahead, it warns you of a potential collision.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "rear_cross_traffic_collision_avoidance_assist",
+          "name": "Rear Cross-Traffic Collision-Avoidance Assist (RCCA)",
+          "description": "When you’re going in reverse, it lets you know with audio and visual cues if its sensors detect a vehicle approaching from the left or right.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "highway_driving_assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "This feature, available on select vehicles, helps maintain a set distance and speed from the vehicle ahead when driving on a highway and helps center the vehicle in the lane, even through a curve.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_view_monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "blind_spot_collision_warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "When your Hyundai detects a vehicle in your blind spot area while your turn signal is on, it can alert you with a visual and audio warning to help prevent collisions when changing lanes.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "navigation_based_smart_cruise_control",
+          "name": "Navigation-based Smart Cruise Control w/ Stop & Go and Curve Control",
+          "description": "Navigation-based Smart Cruise Control with Stop & Go and Curve Control is a system of safety features.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "lane_keeping_assist",
+          "name": "Lane Keeping Assist (LKA)",
+          "description": "This feature warns you through audio/visual cues and steering wheel vibrations if it detects your vehicle drifting out of its driving lane without signaling.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "surround_view_monitor",
+          "name": "Surround View Monitor (SVM)",
+          "description": "This feature combines camera feeds to give you a 360-degree bird's-eye view around your vehicle.",
+          "availability": "standard_select_trims"
+        },
+        {
+          "slug": "safe_exit_warning",
+          "name": "Safe Exit Warning (SEW)",
+          "description": "This pioneering innovation warns the driver when the vehicle is parked and its radar detects a vehicle approaching from behind.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "rear_occupant_alert",
+          "name": "Rear Occupant Alert (ROA)",
+          "description": "After the engine is turned off, this feature uses a visual warning in the instrument cluster to remind you to check the rear seats before exiting.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "lane_following_assist",
+          "name": "Lane Following Assist (LFA)",
+          "description": "Using the front-view camera to detect lane markers on the road, this feature assists the driver's steering to help keep the vehicle centered inside the lane.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 29750,
+          "keySpecs": [
+            "191-hp 2.5L GDI 4-cylinder engine",
+            "Available HTRAC All Wheel Drive",
+            "27.0 cu. ft. open bed"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 31400,
+          "keySpecs": [
+            "191-hp 2.5L GDI 4-cylinder engine",
+            "Available HTRAC All Wheel Drive",
+            "27.0 cu. ft. open bed"
+          ]
+        },
+        {
+          "name": "SEL Activity",
+          "msrp": 34450,
+          "keySpecs": [
+            "191-hp 2.5L GDI 4-cylinder engine",
+            "Available HTRAC All Wheel Drive",
+            "27.0 cu. ft. open bed"
+          ]
+        },
+        {
+          "name": "XRT",
+          "msrp": 41350,
+          "keySpecs": [
+            "281-hp 2.5L turbocharged engine",
+            "5,000-lb max towing",
+            "Standard HTRAC All Wheel Drive"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 43700,
+          "keySpecs": [
+            "281-hp 2.5L turbocharged engine",
+            "5,000-lb max towing",
+            "Standard HTRAC All Wheel Drive"
+          ]
+        }
+      ]
+    }
+  ]
+}
