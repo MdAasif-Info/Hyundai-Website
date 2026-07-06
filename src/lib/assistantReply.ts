@@ -44,8 +44,8 @@ export const formatVehicleSuggestionReply = (
 const isVehicleDetailNavigation = (uiAction: UIAction | null) =>
   uiAction?.type === 'navigate' && uiAction.url.startsWith('/vehicles/')
 
-const isVehicleRecommendationIntent = (intent: AgentIntent) =>
-  intent.type === 'recommend_vehicle' || intent.type === 'filter_and_recommend'
+const hasResolvedVehicleSet = (intent: AgentIntent) =>
+  Array.isArray(intent.vehicle_ids) && intent.vehicle_ids.length > 0
 
 export const buildAssistantReplyContent = ({
   responseText,
@@ -64,7 +64,7 @@ export const buildAssistantReplyContent = ({
     return responseText
   }
 
-  if (isVehicleRecommendationIntent(intent) && intent.vehicle_ids && intent.vehicle_ids.length > 0) {
+  if (hasResolvedVehicleSet(intent)) {
     return responseText
   }
 

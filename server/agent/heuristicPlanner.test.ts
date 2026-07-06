@@ -222,6 +222,7 @@ describe('executeHeuristicAgentTurn', () => {
         price_max: 30000,
         ids: ['tucson-2026'],
       },
+      vehicle_ids: ['tucson-2026'],
     })
     expect(response.ui_action).toEqual({
       type: 'update_vehicle_filters',
@@ -246,6 +247,7 @@ describe('executeHeuristicAgentTurn', () => {
         fuel: 'Gas',
         ids: ['tucson-2026'],
       },
+      vehicle_ids: ['tucson-2026'],
     })
     expect(response.ui_action).toEqual({
       type: 'update_vehicle_filters',

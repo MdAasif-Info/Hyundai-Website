@@ -15,14 +15,16 @@ import {
   resolveComparisonVehicleMatches,
 } from './deterministicPromptIntents.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
+import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
 import { searchVehicles, searchVehiclesSql } from '../storage.js'
 
-const buildResponse = (response: Omit<AgentTurnResponse, 'ok'>): AgentTurnResponse => ({
-  ok: true,
-  ...response,
-})
+const buildResponse = (uiState: AgentTurnRequest['ui_state'], response: Omit<AgentTurnResponse, 'ok'>): AgentTurnResponse =>
+  finalizeAgentTurnResponse(uiState, {
+    ok: true,
+    ...response,
+  })
 
 const heuristicUsage: AgentTurnResponse['usage'] = {
   planner: 'heuristic',
@@ -172,7 +174,11 @@ const planFilterAction = async (context: PlanningContext) => {
   }
 
   return {
-    intent: { type: 'find_vehicles', filters },
+    intent: {
+      type: 'find_vehicles',
+      filters,
+      ...(singleVehicleMatch && hasExtraConstraint ? { vehicle_ids: [singleVehicleMatch.id] } : {}),
+    },
     uiAction: { type: 'update_vehicle_filters', filters } as const,
     responseText: singleVehicleMatch && hasExtraConstraint
       ? buildConstrainedVehicleResponse(singleVehicleMatch, filters)
@@ -269,7 +275,7 @@ const withValidation = (
 ): AgentTurnResponse => {
   const firstValidation = validateUiAction(uiAction, request.ui_state)
   if (firstValidation.status === 'passed') {
-    return buildResponse({
+    return buildResponse(request.ui_state, {
       intent,
       ui_action: uiAction,
       response: responseText,
@@ -285,7 +291,7 @@ const withValidation = (
   if (repairedAction) {
     const secondValidation = validateUiAction(repairedAction, request.ui_state)
     if (secondValidation.status === 'passed') {
-      return buildResponse({
+      return buildResponse(request.ui_state, {
         intent,
         ui_action: repairedAction,
         response: responseText,
@@ -302,7 +308,7 @@ const withValidation = (
     }
   }
 
-  return buildResponse({
+  return buildResponse(request.ui_state, {
     intent,
     ui_action: null,
     response: responseText,

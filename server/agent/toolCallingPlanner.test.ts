@@ -182,6 +182,7 @@ describe('executeToolCallingAgentTurn', () => {
         fuel: 'Gas',
         ids: ['tucson-2026'],
       },
+      vehicle_ids: ['tucson-2026'],
     })
     expect(response.ui_action).toEqual({
       type: 'update_vehicle_filters',
@@ -374,5 +375,103 @@ describe('executeToolCallingAgentTurn', () => {
       highlight_vehicle_id: 'tucson-hybrid-2026',
     })
     expect(response.response).toContain('TUCSON Hybrid')
+  })
+
+  it('reconciles named factual vehicle sets into ids-based grid narrowing actions even when the model omits vehicle_ids', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              tool_calls: [
+                {
+                  id: 'call_knowledge',
+                  type: 'function',
+                  function: {
+                    name: 'searchKnowledge',
+                    arguments: JSON.stringify({ query: 'which SUV has three rows?' }),
+                  },
+                },
+                {
+                  id: 'call_highlight',
+                  type: 'function',
+                  function: {
+                    name: 'highlight_vehicle',
+                    arguments: JSON.stringify({ id: 'santa-fe-2026' }),
+                  },
+                },
+                {
+                  id: 'call_final',
+                  type: 'function',
+                  function: {
+                    name: 'submit_final_answer',
+                    arguments: JSON.stringify({
+                      intent: {
+                        type: 'answer_and_highlight',
+                        query: 'which SUV has three rows?',
+                      },
+                      response:
+                        'Hyundai’s three-row SUVs are the SANTA FE, SANTA FE Hybrid, and PALISADE. I highlighted the SANTA FE in the grid to start with.',
+                      suggestions: ['ignored raw suggestion'],
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        usage: { prompt_tokens: 280, completion_tokens: 80 },
+      }),
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const { executeToolCallingAgentTurn } = await loadPlanner()
+    const response = await executeToolCallingAgentTurn({
+      ...baseRequest,
+      prompt: 'which SUV has three rows?',
+      ui_state: {
+        ...baseRequest.ui_state,
+        current_page: '/us/en/suvs',
+        active_filters: { body_style: 'SUVs' },
+      },
+    })
+
+    expect(response.intent).toEqual({
+      type: 'answer_and_highlight',
+      vehicle_ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
+      query: 'which SUV has three rows?',
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+      highlight_vehicle_id: 'santa-fe-2026',
+    })
+  })
+
+  it('surfaces upstream planner transport failures with a stable planner-specific error', async () => {
+    const fetchMock = vi.fn(async (_input: unknown, _init?: RequestInit) => {
+      throw new TypeError('fetch failed')
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const { executeToolCallingAgentTurn } = await loadPlanner()
+
+    await expect(
+      executeToolCallingAgentTurn({
+        ...baseRequest,
+        prompt: 'Which SUVs are hybrid?',
+        ui_state: {
+          ...baseRequest.ui_state,
+          current_page: '/us/en/suvs',
+          active_filters: { ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'PlannerUpstreamError',
+      message: 'Planner upstream request failed: fetch failed',
+    })
   })
 })

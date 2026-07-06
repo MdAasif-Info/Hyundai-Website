@@ -110,6 +110,24 @@ describe('applyUiAction', () => {
     expect(nextState.highlighted_vehicle_id).toBe('tucson-hybrid-2026')
     expect(nextState.selected_vehicle).toBe('tucson-hybrid-2026')
   })
+
+  it('treats ids-based filter actions as an exact resolved vehicle set instead of merging stale filters', () => {
+    const nextState = applyUiAction(
+      {
+        ...initialUiState,
+        active_filters: { body_style: 'SUVs', price_max: 30000 },
+      },
+      {
+        type: 'update_vehicle_filters',
+        filters: { ids: ['santa-fe-2026', 'palisade-2026'] },
+        highlight_vehicle_id: 'santa-fe-2026',
+      },
+    )
+
+    expect(nextState.active_filters).toEqual({ ids: ['santa-fe-2026', 'palisade-2026'] })
+    expect(nextState.highlighted_vehicle_id).toBe('santa-fe-2026')
+    expect(nextState.selected_vehicle).toBe('santa-fe-2026')
+  })
 })
 
 describe('buildInitialUiStateFromPathname', () => {

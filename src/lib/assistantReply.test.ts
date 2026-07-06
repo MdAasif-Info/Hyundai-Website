@@ -50,7 +50,33 @@ describe('buildAssistantReplyContent', () => {
     expect(content).not.toContain('PALISADE')
   })
 
-  it('still renders the suggestion block for non-recommendation intents that happen to carry vehicle ids', () => {
+  it('suppresses the suggestion block for named factual vehicle-set answers', () => {
+    const content = buildAssistantReplyContent({
+      responseText:
+        'Hyundai’s three-row SUVs are the SANTA FE, SANTA FE Hybrid, and PALISADE. I highlighted the SANTA FE in the grid to start with.',
+      intent: {
+        type: 'answer_and_highlight',
+        vehicle_ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
+      },
+      uiAction: {
+        type: 'update_vehicle_filters',
+        filters: { ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+        highlight_vehicle_id: 'santa-fe-2026',
+      },
+      suggestionVehicles: [
+        vehicles.find((vehicle) => vehicle.id === 'santa-fe-2026')!,
+        vehicles.find((vehicle) => vehicle.id === 'santa-fe-hybrid-2026')!,
+        vehicles.find((vehicle) => vehicle.id === 'palisade-2026')!,
+      ],
+      preferredCollection: 'SUVs',
+    })
+
+    expect(content).toContain('SANTA FE Hybrid')
+    expect(content).not.toContain('Top match:')
+    expect(content).not.toContain('As you see on the left side:')
+  })
+
+  it('suppresses the suggestion block for compare intents that already resolve the exact vehicle set', () => {
     const content = buildAssistantReplyContent({
       responseText: 'Opening a comparison for TUCSON and SANTA FE.',
       intent: { type: 'compare_vehicles', vehicle_ids: ['tucson-2026', 'santa-fe-2026'] },
@@ -62,8 +88,6 @@ describe('buildAssistantReplyContent', () => {
       preferredCollection: 'SUVs',
     })
 
-    expect(content).toContain('Top match:')
-    expect(content).toContain('TUCSON')
-    expect(content).toContain('SANTA FE')
+    expect(content).toBe('Opening a comparison for TUCSON and SANTA FE.')
   })
 })

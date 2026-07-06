@@ -2,6 +2,7 @@ import { vehicles } from '../../src/data/hyundaiData.ts'
 import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction } from '../../shared/agent.js'
 import { getConfig } from '../config.js'
 import { estimateModelCostUsd } from '../config/modelPricing.js'
+import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
 import { searchVehicles as searchSemanticVehicles, searchVehiclesSql } from '../storage.js'
@@ -99,6 +100,7 @@ const buildDeterministicResponse = ({
   prompt,
   availableActions,
   componentCapabilities,
+  uiState,
   intent,
   uiAction,
   response,
@@ -110,6 +112,7 @@ const buildDeterministicResponse = ({
   prompt: string
   availableActions: ToolName[]
   componentCapabilities: ReturnType<typeof getVisibleComponentCapabilities>
+  uiState: AgentTurnRequest['ui_state']
   intent: AgentIntent
   uiAction: UIAction
   response: string
@@ -118,7 +121,7 @@ const buildDeterministicResponse = ({
   suggestionFilters?: PlannerFilterState
   retrievalIds: string[]
 }): AgentTurnResponse => {
-  const result: AgentTurnResponse = {
+  const result = finalizeAgentTurnResponse(uiState, {
     ok: true,
     intent,
     ui_action: uiAction,
@@ -140,7 +143,7 @@ const buildDeterministicResponse = ({
       semantic_vehicle_ids: [],
     },
     validation: buildValidation('passed', [], 0),
-  }
+  })
 
   console.log(
     JSON.stringify({
@@ -181,6 +184,12 @@ const accumulateUsage = (usage: NonNullable<OpenAIResponse['usage']> | undefined
     output_tokens: outputTokens === null ? current.output_tokens : (current.output_tokens ?? 0) + outputTokens,
     estimated_cost_usd: null,
   } satisfies AgentUsage
+}
+
+const buildPlannerUpstreamError = (message: string, cause?: unknown) => {
+  const error = new Error(message, cause === undefined ? undefined : { cause })
+  error.name = 'PlannerUpstreamError'
+  return error
 }
 
 const hasOwnValues = (filters: PlannerFilterState) =>
@@ -380,24 +389,30 @@ const createCompletion = async (messages: OpenAIMessage[], availableActions: Too
     throw new Error('OPENAI_API_KEY is required for PLANNER_PROVIDER=openai')
   }
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.openAiApiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.plannerModel,
-      temperature: 0,
-      messages,
-      tools: getPlannerToolSchemas(availableActions),
-      tool_choice: 'auto',
-    }),
-  })
+  let response: Response
+  try {
+    response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.openAiApiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.plannerModel,
+        temperature: 0,
+        messages,
+        tools: getPlannerToolSchemas(availableActions),
+        tool_choice: 'auto',
+      }),
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error'
+    throw buildPlannerUpstreamError(`Planner upstream request failed: ${message}`, error)
+  }
 
   if (!response.ok) {
     const body = await response.text()
-    throw new Error(`Planner request failed: ${response.status} ${body}`)
+    throw buildPlannerUpstreamError(`Planner upstream request failed: ${response.status} ${body}`)
   }
 
   return (await response.json()) as OpenAIResponse
@@ -446,6 +461,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
       prompt,
       availableActions,
       componentCapabilities,
+      uiState: request.ui_state,
       intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
       uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
       response: `Opening a comparison for ${deterministicComparison[0]?.model} and ${deterministicComparison[1]?.model}.`,
@@ -468,6 +484,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
         prompt,
         availableActions,
         componentCapabilities,
+        uiState: request.ui_state,
         intent:
           uiAction.type === 'navigate'
             ? { type: 'find_vehicles', filters, route: exactVehicleAnalysis.futureVehiclesRoute }
@@ -486,7 +503,12 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
         prompt,
         availableActions,
         componentCapabilities,
-        intent: { type: 'find_vehicles', filters: exactVehicleAnalysis.constrainedFilters },
+        uiState: request.ui_state,
+        intent: {
+          type: 'find_vehicles',
+          filters: exactVehicleAnalysis.constrainedFilters,
+          vehicle_ids: [vehicle.id],
+        },
         uiAction: { type: 'update_vehicle_filters', filters: exactVehicleAnalysis.constrainedFilters },
         response: buildConstrainedVehicleResponse(vehicle, exactVehicleAnalysis.constrainedFilters),
         vehiclesForSuggestions: [vehicle],
@@ -501,6 +523,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
         prompt,
         availableActions,
         componentCapabilities,
+        uiState: request.ui_state,
         intent: { type: 'view_vehicle_detail', vehicle_ids: [vehicle.id], route: `/vehicles/${vehicle.id}` },
         uiAction: { type: 'navigate', url: `/vehicles/${vehicle.id}` },
         response: buildVehicleDetailResponse(vehicle),
@@ -572,7 +595,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     ),
   }
 
-  const result: AgentTurnResponse = {
+  const result = finalizeAgentTurnResponse(request.ui_state, {
     ok: true,
     intent: finalAnswer.intent,
     ui_action: executionContext.proposedAction,
@@ -582,7 +605,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     tools_called: toolsCalled,
     retrieval,
     validation: executionContext.validation,
-  }
+  })
 
   console.log(
     JSON.stringify({

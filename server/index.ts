@@ -1,4 +1,4 @@
-import express from 'express'
+import express, { type NextFunction, type Request, type Response } from 'express'
 import { getConfig } from './config.js'
 import { executeAgentTurn } from './agent/service.js'
 import { buildSearchSummary, getHealth, ingestVehicleCatalog, searchVehicles, searchVehiclesSql } from './storage.js'
@@ -10,25 +10,37 @@ app.disable('x-powered-by')
 
 app.use(express.json())
 
-app.get('/api/health', async (_request, response) => {
-  try {
-    response.json(await getHealth())
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    response.status(500).json({ ok: false, message })
+const asyncRoute = (handler: (request: Request, response: Response) => Promise<void>) =>
+  (request: Request, response: Response, next: NextFunction) => {
+    void Promise.resolve(handler(request, response)).catch(next)
   }
-})
 
-app.post('/api/admin/ingest/vehicles', async (_request, response) => {
-  try {
-    response.json(await ingestVehicleCatalog())
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    response.status(500).json({ ok: false, message })
+const readErrorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Unknown error')
+
+const readErrorStatus = (error: unknown) => {
+  if (error instanceof Error && error.name === 'PlannerUpstreamError') {
+    return 502
   }
-})
 
-app.post('/api/search', async (request, response) => {
+  if (typeof error === 'object' && error !== null) {
+    const status = 'status' in error ? error.status : 'statusCode' in error ? error.statusCode : undefined
+    if (typeof status === 'number' && status >= 400 && status < 600) {
+      return status
+    }
+  }
+
+  return 500
+}
+
+app.get('/api/health', asyncRoute(async (_request, response) => {
+  response.json(await getHealth())
+}))
+
+app.post('/api/admin/ingest/vehicles', asyncRoute(async (_request, response) => {
+  response.json(await ingestVehicleCatalog())
+}))
+
+app.post('/api/search', asyncRoute(async (request, response) => {
   const query = typeof request.body?.query === 'string' ? request.body.query.trim() : ''
   const limit = typeof request.body?.limit === 'number' ? request.body.limit : 4
 
@@ -37,37 +49,27 @@ app.post('/api/search', async (request, response) => {
     return
   }
 
-  try {
-    const hits = await searchVehicles(query, limit)
-    response.json({
-      ok: true,
-      summary: buildSearchSummary(query, hits),
-      hits,
-    })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    response.status(500).json({ ok: false, message })
-  }
-})
+  const hits = await searchVehicles(query, limit)
+  response.json({
+    ok: true,
+    summary: buildSearchSummary(query, hits),
+    hits,
+  })
+}))
 
-app.post('/api/search/sql', async (request, response) => {
+app.post('/api/search/sql', asyncRoute(async (request, response) => {
   const filters = typeof request.body?.filters === 'object' && request.body?.filters !== null ? request.body.filters : {}
   const limit = typeof request.body?.limit === 'number' ? request.body.limit : 24
 
-  try {
-    const hits = await searchVehiclesSql(filters, limit)
-    response.json({
-      ok: true,
-      hits,
-      filters,
-    })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    response.status(500).json({ ok: false, message })
-  }
-})
+  const hits = await searchVehiclesSql(filters, limit)
+  response.json({
+    ok: true,
+    hits,
+    filters,
+  })
+}))
 
-app.post('/api/agent/turn', async (request, response) => {
+app.post('/api/agent/turn', asyncRoute(async (request, response) => {
   const prompt = typeof request.body?.prompt === 'string' ? request.body.prompt.trim() : ''
   const inputSource = request.body?.input_source
 
@@ -76,23 +78,36 @@ app.post('/api/agent/turn', async (request, response) => {
     return
   }
 
-  try {
-    response.json(
-      await executeAgentTurn({
-        prompt,
-        ui_state: request.body.ui_state,
-        history: Array.isArray(request.body.history) ? request.body.history : [],
-        last_actions: Array.isArray(request.body.last_actions) ? request.body.last_actions : [],
-        input_source:
-          inputSource?.type === 'category_button' && typeof inputSource.category === 'string'
-            ? { type: 'category_button', category: inputSource.category }
-            : { type: 'free_text' },
-      }),
-    )
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    response.status(500).json({ ok: false, message })
-  }
+  response.json(
+    await executeAgentTurn({
+      prompt,
+      ui_state: request.body.ui_state,
+      history: Array.isArray(request.body.history) ? request.body.history : [],
+      last_actions: Array.isArray(request.body.last_actions) ? request.body.last_actions : [],
+      input_source:
+        inputSource?.type === 'category_button' && typeof inputSource.category === 'string'
+          ? { type: 'category_button', category: inputSource.category }
+          : { type: 'free_text' },
+    }),
+  )
+}))
+
+app.use((error: unknown, request: Request, response: Response, _next: NextFunction) => {
+  const status = readErrorStatus(error)
+  const message = readErrorMessage(error)
+
+  console.error(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      route: request.path,
+      method: request.method,
+      status,
+      message,
+      stack: error instanceof Error ? error.stack : undefined,
+    }),
+  )
+
+  response.status(status).json({ ok: false, message })
 })
 
 app.listen(config.port, () => {
