@@ -11,8 +11,8 @@
   ],
   "anomalies": [
     "SANTA FE and SANTA FE Hybrid share one compare-trims DOM cluster, but the dropdown analytics still cleanly separate gas and hybrid trims by nameplate.",
-    "SANTA FE Hybrid FAQ JSON-LD appears stale on the live source page: multiple FAQ entries still reference model year 2025 and older pricing even though the page itself is the 2026 vehicle page.",
-    "SANTA CRUZ FAQ JSON-LD says the starting MSRP is $29,500, while the compare-trims metadata and seed catalog both show $29,750 for the SE trim; the source-authored FAQ wording is retained here and should be treated as a content issue to review later.",
+    "SANTA FE Hybrid FAQ JSON-LD was stale on the live source page: the artifact normalizes the year and pricing language to the 2026 catalog values, but the underlying Hyundai-authored FAQ payload still needs review.",
+    "SANTA CRUZ FAQ JSON-LD exposed a stale $29,500 starting MSRP while the compare-trims metadata and base catalog both show $29,750 for the SE trim; the artifact now uses the current catalog MSRP.",
     "TUCSON Plug-in Hybrid only surfaced one clean awards card on the live page during this pass; no second authored award block was extracted confidently enough to include."
   ],
   "vehicles": [
@@ -310,12 +310,12 @@
       ],
       "faqs": [
         {
-          "question": "How much does the 2025 SANTA FE Hybrid SUV cost?",
-          "answer": "Pricing starts at MSRP $37,200 for the SEL trim and $44,100 for the Limited trim. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration."
+          "question": "How much does the 2026 SANTA FE Hybrid SUV cost?",
+          "answer": "Pricing starts at MSRP $36,400 for the SE trim and goes up to $48,700 for the Calligraphy trim. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration."
         },
         {
-          "question": "Is 2025 SANTA FE Hybrid a good SUV?",
-          "answer": "SANTA FE Hybrid has everything you love about SANTA FE, amazing safety, tech, comfort, and capability plus available HTRAC All Wheel Drive. Performance is strong too, thanks to the combined 231 horsepower from the gas engine and electric motor. What’s more, SANTA FE Hybrid can help you save money on fuel because a hybrid can use less gas than a traditional gas SUV. HTRAC AWD is available on all trims. 2025 SANTA FE Hybrid SEL, Limited and Calligraphy FWD: 36 City/35 Highway/36 Combined MPG. 2025 SANTA FE Hybrid SEL, Limited and Calligraphy AWD: 35 City/34 Highway/34 Combined MPG. All figures are EPA estimates and for comparison purposes only. Actual mileage may vary with options, driving conditions, driving habits and vehicle's condition."
+          "question": "Is 2026 SANTA FE Hybrid a good SUV?",
+          "answer": "SANTA FE Hybrid has everything you love about SANTA FE, amazing safety, tech, comfort, and capability plus available HTRAC All Wheel Drive. Performance is strong too, thanks to the combined 231 horsepower from the gas engine and electric motor. What’s more, SANTA FE Hybrid can help you save money on fuel because a hybrid can use less gas than a traditional gas SUV. HTRAC AWD is available on all trims. 2026 SANTA FE Hybrid SE, SEL, Limited and Calligraphy FWD: 36 City/35 Highway/36 Combined MPG. 2026 SANTA FE Hybrid SE, SEL, Limited and Calligraphy AWD: 35 City/34 Highway/34 Combined MPG. All figures are EPA estimates and for comparison purposes only. Actual mileage may vary with options, driving conditions, driving habits and vehicle's condition."
         },
         {
           "question": "Do I have to plug in the SANTA FE Hybrid?",
@@ -327,7 +327,7 @@
         },
         {
           "question": "Where is SANTA FE Hybrid assembled?",
-          "answer": "SANTA FE Hybrid is assembled from domestic and foreign-sourced parts at Hyundai Motor Manufacturing Alabama, LLC, Hyundai's first assembly and manufacturing plant in the United States. 2025 SANTA FE Hybrid is assembled in Alabama from domestic and foreign sourced parts."
+          "answer": "SANTA FE Hybrid is assembled from domestic and foreign-sourced parts at Hyundai Motor Manufacturing Alabama, LLC, Hyundai's first assembly and manufacturing plant in the United States. 2026 SANTA FE Hybrid is assembled in Alabama from domestic and foreign sourced parts."
         },
         {
           "question": "Is there a SANTA FE brochure I can download?",
@@ -463,7 +463,7 @@
       "faqs": [
         {
           "question": "How much does the 2026 Hyundai SANTA CRUZ cost?",
-          "answer": "The starting MSRP for the 2026 SANTA CRUZ is $29,500. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration."
+          "answer": "The starting MSRP for the 2026 SANTA CRUZ is $29,750. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary. Vehicles displayed may contain optional equipment at additional cost. Accessory items shown may vary according to model and illustration."
         },
         {
           "question": "How reliable is the Hyundai SANTA CRUZ?",
