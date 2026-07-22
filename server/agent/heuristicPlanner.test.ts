@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { vehicles } from '../../src/data/hyundaiData.ts'
-import type { AgentTurnRequest } from '../../shared/agent.js'
+import type { AgentTurnRequest, UIState } from '../../shared/agent.js'
 import { executeHeuristicAgentTurn } from './heuristicPlanner.js'
 
 vi.mock('../storage.js', () => ({
@@ -11,24 +11,35 @@ vi.mock('../storage.js', () => ({
 import { searchVehiclesSql } from '../storage.js'
 import { searchVehicles } from '../storage.js'
 
+const baseUiState: UIState = {
+  current_page: '/us/en',
+  current_component: 'VehicleGrid',
+  active_filters: {},
+  selected_vehicle: null,
+  visible_components: ['HeroNav', 'VehicleGrid', 'FilterBar', 'ModalHost', 'ChatPanel'],
+  scroll_position: 0,
+  sort_option: 'featured',
+  comparison_vehicle_ids: [],
+  highlighted_vehicle_id: null,
+  open_modal: null,
+}
+
 const baseRequest: AgentTurnRequest = {
   prompt: 'Show me SUVs',
-  ui_state: {
-    current_page: '/us/en',
-    current_component: 'VehicleGrid',
-    active_filters: {},
-    selected_vehicle: null,
-    visible_components: ['HeroNav', 'VehicleGrid', 'FilterBar', 'ModalHost', 'ChatPanel'],
-    scroll_position: 0,
-    sort_option: 'featured',
-    comparison_vehicle_ids: [],
-    highlighted_vehicle_id: null,
-    open_modal: null,
-  },
+  ui_state: baseUiState,
   history: [],
   last_actions: [],
   input_source: { type: 'free_text' },
 }
+
+const realVehicles = vehicles.filter((vehicle) => vehicle.id !== 'vision-concepts-2026')
+
+const exactVehicleEfficiencyCases = [
+  { prompt: 'what is the efficiency of ELANTRA Hybrid', vehicleId: 'elantra-hybrid-2026' },
+  { prompt: 'what is the mpg of SONATA Hybrid', vehicleId: 'sonata-hybrid-2026' },
+  { prompt: 'what is the range of IONIQ 5', vehicleId: 'ioniq-5-2026' },
+  { prompt: 'what is the battery range of IONIQ 6', vehicleId: 'ioniq-6-2025' },
+] as const
 
 describe('executeHeuristicAgentTurn', () => {
   beforeEach(() => {
@@ -151,6 +162,11 @@ describe('executeHeuristicAgentTurn', () => {
     expect(response.suggestions.some((suggestion) => /sedan/i.test(suggestion))).toBe(false)
     expect(response.suggestions.some((suggestion) => suggestion.includes('Compare TUCSON and SANTA FE'))).toBe(true)
     expect(response.suggestions.some((suggestion) => suggestion.includes('Compare VENUE and SANTA FE'))).toBe(false)
+    expect(
+      response.suggestions.some(
+        (suggestion) => /hybrid advantages|electric advantages|Blind-Spot View Monitor|Forward Collision-Avoidance Assist|Highway Driving Assist/i.test(suggestion),
+      ),
+    ).toBe(true)
 
     const priceSuggestion = response.suggestions.find((suggestion) => /under \$/i.test(suggestion))
     expect(priceSuggestion).toBeDefined()
@@ -210,6 +226,24 @@ describe('executeHeuristicAgentTurn', () => {
     expect(response.response).not.toContain('Top match:')
   })
 
+  it('keeps non-specific exact-vehicle overview questions in filtered-list mode instead of navigating to detail', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'Tell me about the TUCSON Hybrid',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'answer_question',
+      query: 'Tell me about the TUCSON Hybrid',
+      vehicle_ids: ['tucson-hybrid-2026'],
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['tucson-hybrid-2026'] },
+    })
+    expect(response.response).toContain('The 2026 TUCSON Hybrid is')
+  })
+
   it('keeps an exact vehicle plus budget prompt in filtered-list mode instead of dropping the price constraint', async () => {
     const response = await executeHeuristicAgentTurn({
       ...baseRequest,
@@ -258,6 +292,111 @@ describe('executeHeuristicAgentTurn', () => {
     })
     expect(response.response).toContain('TUCSON')
     expect(response.response).toContain('gas')
+  })
+
+  it('answers exact vehicle performance questions with real Santa Fe Hybrid spec data instead of routing to the Performance category', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'can you tell me the performance of Santa Fe Hybrid',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'answer_question',
+      query: 'can you tell me the performance of Santa Fe Hybrid',
+      vehicle_ids: ['santa-fe-hybrid-2026'],
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['santa-fe-hybrid-2026'] },
+    })
+    expect(response.response).toContain('1.6L turbocharged GDI 4-cylinder hybrid powertrain')
+    expect(response.response).toContain('EPA-est. efficiency: 36 city / 35 hwy')
+    expect(response.response).toContain('Horsepower: 231 hp')
+    expect(response.response).toContain('Torque: 271 lb-ft')
+    expect(response.response).toContain('Electric motor output: 47.7-kW electric motor')
+    expect(response.response).toContain('Towing capacity: Up to 4,000 lbs with available HTRAC AWD')
+    expect(response.response).toContain('Drivetrain: FWD or HTRAC AWD')
+    expect(response.response).not.toContain('Showing results for')
+    expect(response.intent.vehicle_ids).not.toContain('santa-fe-2026')
+  })
+
+  it('answers IONIQ 5N performance questions with the N variant instead of collapsing to the base IONIQ 5', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'Tell me the performance of IONIQ 5N',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'answer_question',
+      query: 'Tell me the performance of IONIQ 5N',
+      vehicle_ids: ['ioniq-5-n-2025'],
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['ioniq-5-n-2025'] },
+    })
+    expect(response.response).toContain('2025 IONIQ 5 N')
+    expect(response.response).toContain('641 hp')
+    expect(response.response).not.toContain('2026 IONIQ 5')
+    expect(response.response).not.toContain('Towing capacity: -')
+  })
+
+  it('keeps exact vehicle horsepower prompts out of the empty-grid templated filter path across the catalog', async () => {
+    for (const vehicle of realVehicles) {
+      const response = await executeHeuristicAgentTurn({
+        ...baseRequest,
+        prompt: `what is the horsepower of ${vehicle.model}`,
+      })
+
+      expect(response.intent.type).toBe('answer_question')
+      expect(response.intent.vehicle_ids).toEqual([vehicle.id])
+      expect(response.ui_action).toEqual({
+        type: 'update_vehicle_filters',
+        filters: { ids: [vehicle.id] },
+      })
+      expect(response.response).toContain('Horsepower:')
+      expect(response.response).not.toContain('Showing results for')
+    }
+  })
+
+  it('keeps exact vehicle efficiency and range prompts out of the empty-grid templated filter path', async () => {
+    for (const testCase of exactVehicleEfficiencyCases) {
+      const response = await executeHeuristicAgentTurn({
+        ...baseRequest,
+        prompt: testCase.prompt,
+      })
+
+      expect(response.intent.type).toBe('answer_question')
+      expect(response.intent.vehicle_ids).toEqual([testCase.vehicleId])
+      expect(response.ui_action).toEqual({
+        type: 'update_vehicle_filters',
+        filters: { ids: [testCase.vehicleId] },
+      })
+      expect(response.response).toContain('EPA-est. efficiency:')
+      expect(response.response).not.toContain('Showing results for')
+    }
+  })
+
+  it('returns highlighted spec keys and supports 3-vehicle spec comparisons', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'compare cargo space for TUCSON Hybrid, SANTA FE Hybrid, and PALISADE',
+    })
+
+    expect(response.intent).toEqual({
+      type: 'answer_question',
+      query: 'compare cargo space for TUCSON Hybrid, SANTA FE Hybrid, and PALISADE',
+      vehicle_ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+    })
+    expect(response.highlighted_specs).toEqual(['cargoVolume'])
+    expect(response.response).toContain('Cargo volume')
+    expect(response.response).toContain('TUCSON Hybrid')
+    expect(response.response).toContain('SANTA FE Hybrid')
+    expect(response.response).toContain('PALISADE')
   })
 
   it('routes Future Concepts back to the future-vehicles list instead of opening the standard vehicle detail page', async () => {
@@ -325,7 +464,7 @@ describe('executeHeuristicAgentTurn', () => {
       ...baseRequest,
       prompt: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
       ui_state: {
-        ...baseRequest.ui_state,
+        ...baseUiState,
         current_page: '/us/en/suvs',
         active_filters: { body_style: 'SUVs' },
       },
@@ -345,5 +484,31 @@ describe('executeHeuristicAgentTurn', () => {
     expect(response.retrieval.sql_vehicle_ids).toContain('tucson-2026')
     expect(response.retrieval.sql_vehicle_ids).toContain('santa-fe-2026')
     expect(response.response).toContain('TUCSON Hybrid')
+  })
+
+  it('keeps subjective follow-up recommendations inside the current exact vehicle set', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+      ui_state: {
+        ...baseUiState,
+        current_page: '/us/en/suvs',
+        active_filters: { ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+      },
+    })
+
+    expect(response.intent).toEqual({
+      type: 'filter_and_recommend',
+      filters: { body_style: 'SUVs', price_max: 40000, ids: ['santa-fe-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+      vehicle_ids: ['santa-fe-hybrid-2026'],
+      query: 'which SUV is best for a family of 5, comfort, good mileage, under $40k',
+    })
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['santa-fe-hybrid-2026'] },
+      highlight_vehicle_id: 'santa-fe-hybrid-2026',
+    })
+    expect(response.retrieval.semantic_vehicle_ids).toEqual(['santa-fe-hybrid-2026'])
+    expect(response.response).toContain('SANTA FE Hybrid')
   })
 })

@@ -17,7 +17,7 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
       name: "searchVehicles",
       description:
         "Search Hyundai vehicles by structured, filterable attributes supported by the current catalog: " +
-        "body style, fuel type, max price, and explicit vehicle ids. Use this first for concrete constraints, " +
+        "body style, fuel type, max price, safety or SmartSense feature presence, and explicit vehicle ids. Use this first for concrete constraints, " +
         "then optionally call searchKnowledge to rank within that candidate set.",
       parameters: {
         type: "object",
@@ -31,6 +31,10 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
           fuel: {
             type: "string",
             enum: ["Gas", "Hybrid", "Electric"],
+          },
+          feature_query: {
+            type: "string",
+            description: "Safety or SmartSense feature to match against the catalog, for example Blind-Spot View Monitor.",
           },
           ids: {
             type: "array",
@@ -97,6 +101,7 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
               },
               price_max: { type: "number" },
               fuel: { type: "string", enum: ["Gas", "Hybrid", "Electric"] },
+              feature_query: { type: "string" },
               ids: { type: "array", items: { type: "string" } },
             },
           },

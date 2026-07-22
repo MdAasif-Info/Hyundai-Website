@@ -1,0 +1,129 @@
+{
+  "batchId": "deferred-sonata-pass",
+  "methodology": [
+    "FAQPage JSON-LD was checked first on both Sonata URLs, but Hyundai currently serves the same blended gas-plus-hybrid FAQ block and six-trim product metadata on both the gas and Sonata Hybrid pages.",
+    "Vehicle-specific awards were limited to the model-specific IIHS and NHTSA cards; generic Hyundai marketing, warranty, and shopping-assistance carousel cards were excluded.",
+    "Trim MSRP values came from compare-trims analytics payloads and authored MPG or trim-copy snippets on the blended page, then were split into gas and hybrid records without duplicating unsupported trim claims."
+  ],
+  "anomalies": [
+    "Both /sonata and /sonata-hev publish the same six-trim blended product schema instead of separate gas and hybrid JSON-LD vehicle records.",
+    "The blended FAQPage includes both gas and hybrid questions, so this artifact assigns only the questions that are actually relevant to each record.",
+    "Hyundai exposes strong authored copy for SONATA SEL Sport, N Line, and Hybrid Limited, but Blue Hybrid and SEL Hybrid mostly surface through MPG and trim-menu metadata rather than separate marketing blurbs."
+  ],
+  "vehicles": [
+    {
+      "id": "sonata-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/sonata",
+      "awards": [
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 SONATA was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 SONATA received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Is Hyundai SONATA a good car?",
+          "answer": "SONATA stands out in the midsize sedan category with ultramodern design and advanced technology. The gas lineup ranges from the SE and SEL Sport to the sporty 290-hp N Line, and the broader SONATA family is backed by Hyundai's America's Best Warranty."
+        },
+        {
+          "question": "Is every Hyundai SONATA a hybrid?",
+          "answer": "No. The 2026 SONATA lineup includes gas-powered trims such as SE, SEL Sport, and the turbocharged N Line alongside separate hybrid trims like Blue Hybrid, SEL Hybrid, and Limited Hybrid."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "blind-spot-view-monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "optional"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 27450,
+          "keySpecs": [
+            "28 City / 38 Hwy / 32 Combined MPG",
+            "Gas-powered midsize sedan",
+            "Entry SONATA trim"
+          ]
+        },
+        {
+          "name": "SEL Sport",
+          "msrp": 29150,
+          "keySpecs": [
+            "Available HTRAC All Wheel Drive",
+            "18-inch alloy wheels",
+            "Paddle shifters, leather-wrapped steering wheel, and wireless charging"
+          ]
+        },
+        {
+          "name": "N Line",
+          "msrp": 36050,
+          "keySpecs": [
+            "290-hp 2.5L turbocharged engine",
+            "19-inch N Design alloy wheels",
+            "Launch Control and Rev-Matching with sport-tuned suspension"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sonata-hybrid-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/sonata-hev",
+      "awards": [
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 SONATA Hybrid was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor."
+        },
+        {
+          "title": "2026 NHTSA 5-Star Overall Safety Rating",
+          "description": "The 2026 SONATA Hybrid received 5 out of 5 stars for overall safety in the 5-Star Safety Ratings program."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Do I have to charge the Hyundai SONATA Hybrid battery?",
+          "answer": "No. Using regenerative braking and the internal combustion engine, SONATA Hybrid recharges its battery while you drive, especially when you brake or coast, so no plugging in is necessary."
+        },
+        {
+          "question": "Are Hyundai SONATA Hybrids reliable?",
+          "answer": "Reliability is a big part of Hyundai's promise for SONATA Hybrid. Hyundai says the car is built with world-class engineering, tested rigorously, and backed by America's Best Warranty, including a 10-Year/100,000-Mile Powertrain Limited Warranty and a 5-Year/60,000-Mile New Vehicle Limited Warranty."
+        }
+      ],
+      "trims": [
+        {
+          "name": "Blue Hybrid",
+          "msrp": 29200,
+          "keySpecs": [
+            "47 City / 56 Hwy / 51 Combined MPG",
+            "Hybrid midsize sedan",
+            "Entry SONATA Hybrid trim"
+          ]
+        },
+        {
+          "name": "SEL Hybrid",
+          "msrp": 32450,
+          "keySpecs": [
+            "44 City / 51 Hwy / 47 Combined MPG",
+            "Hybrid midsize sedan",
+            "Mid-range SONATA Hybrid trim"
+          ]
+        },
+        {
+          "name": "Limited Hybrid",
+          "msrp": 38250,
+          "keySpecs": [
+            "44 City / 51 Hwy / 47 Combined MPG",
+            "Leather seating surfaces",
+            "Remote Smart Parking Assist and Bose premium audio with 12 speakers"
+          ]
+        }
+      ]
+    }
+  ]
+}

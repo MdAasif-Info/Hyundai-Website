@@ -1,9 +1,12 @@
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
+import hyundaiHeaderLogo from './assets/fifa-logo-hyundai.png'
 import { BrowseExperience } from './components/BrowseExperience'
+import { ProfileMenu } from './components/ProfileMenu'
 import { PromptSuggestions } from './components/PromptSuggestions'
+import { WelcomePopup } from './components/WelcomePopup'
 import {
   categories,
   chatIntro,
@@ -11,36 +14,70 @@ import {
   quickPrompts,
   vehicles,
   type Vehicle,
+  type VehicleSpecKey,
 } from './data/hyundaiData'
 import { composeChatAnswer } from './lib/semanticSearch'
 import {
   fetchAgentTurn,
+  fetchBootstrap,
   fetchApiHealth,
-  fetchCatalogSearch,
-  type RemoteSearchHit,
+  fetchSyncState,
 } from './lib/searchApi'
 import { dispatchNavigationSideEffects } from './lib/actionDispatch'
-import { buildAssistantReplyContent, formatVehicleSuggestionReply, getVehicleCollectionLabel } from './lib/assistantReply'
+import { buildAssistantReplyContent, formatVehicleSuggestionReply } from './lib/assistantReply'
+import { canOpenComparison, toggleComparisonSelection } from './lib/comparisonSelection'
 import {
   applyUiAction,
   browseRoutePaths,
   buildInitialUiStateFromPathname,
   deriveVisibleVehicles,
+  HOME_ROUTE,
+  routeToBodyStyle,
 } from './lib/uiState'
+import { LoginPage } from './pages/LoginPage'
+import { SignupPage } from './pages/SignupPage'
 import { VehicleDetailPage } from './pages/VehicleDetailPage'
-import type { AgentMessage, AgentTurnInputSource, AgentUsage, UIAction, UIState } from '../shared/agent'
+import { ResumePrompt } from './components/ResumePrompt'
+import { buildFollowUpSuggestions } from '../server/agent/followUpSuggestions'
+import { logout } from './lib/authClient'
+import {
+  clearSuppressBootstrapHistory,
+  clearPendingSessionResume,
+  clearGuestSessionEvents,
+  logSessionEvent,
+  makeAddToCompareEvent,
+  makeBuildAndPriceStartedEvent,
+  makeChatEvent,
+  makeFilterAppliedEvent,
+  makeRemoveFromCompareEvent,
+  makeViewVehicleEvent,
+  persistSuppressBootstrapHistory,
+  persistPendingSessionResume,
+  persistGuestResumeSnapshot,
+  readPendingSessionResume,
+  readSuppressBootstrapHistory,
+} from './lib/sessionEvents'
+import type { SessionResumeData, SessionSummaryExtract } from '../shared/sessionEvents'
+import type { AgentMessage, AgentTurnInputSource, AgentUsage, AuthStatus, ConversationStateSnapshot, SessionBootstrapResponse, SyncStateRequest, UIAction, UIState } from '../shared/agent'
 
 type ApiStatus =
   | { state: 'checking' }
   | { state: 'ready'; provider: string; documentCount: number }
   | { state: 'offline'; message: string }
 
-const CHAT_PANEL_STORAGE_KEY = 'hyundai-chat-collapsed'
+type BootstrapStatus = 'loading' | 'ready'
+
+type ActiveSpecView = {
+  vehicleIds: string[]
+  highlightedSpecs: VehicleSpecKey[]
+}
+
 const HYUNDAI_HERO_VIDEO =
   'https://s7d1.scene7.com/is/content/hyundai/2026-fifa-hp-palisade-atlas-PROFILE-16x9-v2-0x720-2500k'
 const HYUNDAI_HERO_POSTER =
   'https://s7d1.scene7.com/is/image/hyundai/2026-FIFA-hp-desktop-poster-16x9-v2?wid=1600&hei=900&fmt=webp&fit=constrain,1'
 const SHOW_USAGE_DEBUG = import.meta.env.VITE_SHOW_USAGE_DEBUG === 'true'
+const MANUAL_SYNC_DELAY_MS = 1200
 
 const initialMessages: AgentMessage[] = [
   {
@@ -55,6 +92,119 @@ const initialMessages: AgentMessage[] = [
   },
 ]
 
+const FREE_TEXT_INPUT_SOURCE: AgentTurnInputSource = { type: 'free_text' }
+
+const syncEventActionTypes = new Set<UIAction['type']>([
+  'highlight_vehicle',
+  'update_vehicle_filters',
+  'compare_vehicles',
+])
+
+const buildLastActions = (current: UIAction[], nextAction: UIAction | null) =>
+  nextAction ? [...current.slice(-4), nextAction] : current
+
+const normalizePathnameForUiState = (pathname: string) => (pathname === '/' ? HOME_ROUTE : pathname)
+
+const isAuthRoutePath = (pathname: string) => pathname === '/login' || pathname === '/signup'
+
+const buildRouteUiState = (pathname: string, currentUiState: UIState) => {
+  const normalizedPathname = normalizePathnameForUiState(pathname)
+
+  if (normalizedPathname === HOME_ROUTE) {
+    return {
+      ...currentUiState,
+      current_page: HOME_ROUTE,
+      current_component: 'VehicleGrid',
+      open_modal: null,
+    }
+  }
+
+  const routeUiState = buildInitialUiStateFromPathname(normalizedPathname)
+  return {
+    ...currentUiState,
+    current_page: routeUiState.current_page,
+    current_component: routeUiState.current_component,
+    active_filters: routeUiState.active_filters,
+    selected_vehicle: routeUiState.selected_vehicle,
+    highlighted_vehicle_id: routeUiState.highlighted_vehicle_id,
+    open_modal: null,
+  }
+}
+
+const buildManualSyncEventAction = (uiAction: UIAction | null) => {
+  if (!uiAction) {
+    return null
+  }
+
+  if (uiAction.type === 'navigate' && uiAction.url.startsWith('/vehicles/')) {
+    return {
+      type: 'highlight_vehicle',
+      id: uiAction.url.replace('/vehicles/', ''),
+    } as const
+  }
+
+  if (!syncEventActionTypes.has(uiAction.type)) {
+    return null
+  }
+
+  if (uiAction.type === 'compare_vehicles' && uiAction.vehicle_ids.length < 2) {
+    return null
+  }
+
+  return uiAction
+}
+
+const normalizeSyncEventAction = (uiAction: UIAction | null) => {
+  return buildManualSyncEventAction(uiAction)
+}
+
+const isSpecificRoute = (pathname: string) => pathname.startsWith('/vehicles/') || Boolean(routeToBodyStyle[pathname])
+
+const reconcileBootstrapUiState = (pathname: string, persistedUiState: UIState) => {
+  if (!isSpecificRoute(pathname)) {
+    return persistedUiState
+  }
+
+  const routeUiState = buildInitialUiStateFromPathname(pathname)
+
+  if (pathname.startsWith('/vehicles/')) {
+    return {
+      ...persistedUiState,
+      current_page: routeUiState.current_page,
+      current_component: routeUiState.current_component,
+      active_filters: routeUiState.active_filters,
+      selected_vehicle: routeUiState.selected_vehicle,
+      highlighted_vehicle_id: routeUiState.highlighted_vehicle_id,
+      comparison_vehicle_ids: [],
+      open_modal: null,
+    }
+  }
+
+  return {
+    ...persistedUiState,
+    current_page: routeUiState.current_page,
+    current_component: routeUiState.current_component,
+    active_filters: routeUiState.active_filters,
+    selected_vehicle: null,
+    highlighted_vehicle_id: null,
+    comparison_vehicle_ids: [],
+    open_modal: null,
+  }
+}
+
+const buildBootstrapMessages = (conversation: ConversationStateSnapshot) => {
+  const hydratedMessages = conversation.messages.length > 0 ? conversation.messages : initialMessages
+
+  if (!conversation.resume_greeting) {
+    return hydratedMessages
+  }
+
+  return [
+    { role: 'assistant' as const, content: conversation.resume_greeting },
+    ...hydratedMessages,
+  ]
+}
+
 const formatEstimatedCost = (usage: AgentUsage | null | undefined) => {
   if (!usage || usage.estimated_cost_usd === null) {
     return usage?.planner === 'heuristic' ? 'No LLM call (heuristic)' : 'No LLM call'
@@ -68,6 +218,59 @@ const findVehiclesByIds = (ids: string[]) =>
     .map((vehicleId) => vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null)
     .filter((vehicle): vehicle is Vehicle => Boolean(vehicle))
 
+const sameSuggestions = (left: string[], right: string[]) =>
+  left.length === right.length && left.every((value, index) => value === right[index])
+
+const buildContextualSuggestions = ({
+  isDetailRoute,
+  uiState,
+  visibleVehicles,
+  comparisonVehicles,
+}: {
+  isDetailRoute: boolean
+  uiState: UIState
+  visibleVehicles: Vehicle[]
+  comparisonVehicles: Vehicle[]
+}) => {
+  const hasNoScopedView =
+    uiState.current_page === '/us/en' &&
+    uiState.active_filters.body_style === undefined &&
+    uiState.active_filters.fuel === undefined &&
+    uiState.active_filters.price_max === undefined &&
+    (uiState.active_filters.ids?.length ?? 0) === 0 &&
+    comparisonVehicles.length === 0 &&
+    !isDetailRoute
+
+  if (hasNoScopedView) {
+    return quickPrompts
+  }
+
+  if (uiState.open_modal === 'comparison' && comparisonVehicles.length > 0) {
+    return buildFollowUpSuggestions({
+      category: uiState.active_filters.body_style,
+      filters: uiState.active_filters,
+      vehicles: comparisonVehicles,
+    })
+  }
+
+  if (isDetailRoute && uiState.selected_vehicle) {
+    const selectedVehicle = vehicles.find((vehicle) => vehicle.id === uiState.selected_vehicle) ?? null
+    if (selectedVehicle) {
+      return buildFollowUpSuggestions({
+        filters: uiState.active_filters,
+        vehicles: [selectedVehicle],
+      })
+    }
+  }
+
+  const scopedVehicles = visibleVehicles.length > 0 ? visibleVehicles : vehicles
+  return buildFollowUpSuggestions({
+    category: uiState.active_filters.body_style,
+    filters: uiState.active_filters,
+    vehicles: scopedVehicles,
+  })
+}
+
 const buildCategoryPrompt = (category: (typeof categories)[number]) => {
   if (category === 'Hybrid and EV') {
     return 'Show me Hybrid and EV vehicles'
@@ -76,34 +279,233 @@ const buildCategoryPrompt = (category: (typeof categories)[number]) => {
   return `Show me ${category}`
 }
 
+const categoryRouteByName: Record<(typeof categories)[number], string> = {
+  'Hybrid and EV': '/us/en/hybrid-and-ev',
+  SUVs: '/us/en/suvs',
+  Sedans: '/us/en/sedans',
+  Performance: '/us/en/performance',
+  'Future Vehicles': '/us/en/future-vehicles',
+}
+
+const buildFreshChatUiState = () => buildInitialUiStateFromPathname(HOME_ROUTE)
+
+const readResumeDetailRoute = (resumeData: SessionResumeData): string | null => {
+  if (resumeData.lastUiState?.current_page?.startsWith('/vehicles/')) {
+    return resumeData.lastUiState.current_page
+  }
+
+  const lastNavigateAction = [...resumeData.lastActions]
+    .reverse()
+    .find((action) => action.type === 'navigate' && action.url.startsWith('/vehicles/'))
+
+  return lastNavigateAction?.url ?? null
+}
+
+const buildResumeUiState = ({
+  pathname,
+  currentUiState,
+  resumeData,
+}: {
+  pathname: string
+  currentUiState: UIState
+  resumeData: SessionResumeData
+}): UIState => {
+  const resumeDetailRoute = readResumeDetailRoute(resumeData)
+  const routeUiState: UIState = buildRouteUiState(
+    resumeDetailRoute ?? normalizePathnameForUiState(pathname),
+    currentUiState,
+  )
+  const lastUiState = resumeData.lastUiState
+
+  if (!lastUiState) {
+    return resumeData.lastActions.reduce<UIState>(
+      (nextUiState, action) => applyUiAction(nextUiState, action),
+      routeUiState,
+    )
+  }
+
+  const shouldOpenComparison =
+    lastUiState.open_modal === 'comparison' &&
+    Array.isArray(lastUiState.comparison_vehicle_ids) &&
+    lastUiState.comparison_vehicle_ids.length >= 2
+
+  return {
+    ...routeUiState,
+    active_filters: lastUiState.active_filters,
+    selected_vehicle: lastUiState.selected_vehicle,
+    comparison_vehicle_ids: lastUiState.comparison_vehicle_ids,
+    highlighted_vehicle_id: lastUiState.highlighted_vehicle_id,
+    open_modal: shouldOpenComparison ? 'comparison' : null,
+    sort_option: lastUiState.sort_option,
+    current_component: shouldOpenComparison ? 'ComparisonComponent' : routeUiState.current_component,
+    visible_components: shouldOpenComparison
+      ? [...new Set([...lastUiState.visible_components, 'ComparisonComponent'])]
+      : lastUiState.visible_components,
+  }
+}
+
+const readInitialPendingResume = () => {
+  const pendingResume = readPendingSessionResume()
+  return pendingResume?.withinTtl ? pendingResume : null
+}
+
+const normalizeBootstrapResumeSummary = (resumeGreeting: string) => {
+  const [statement] = resumeGreeting.split(' - ')
+  const trimmed = statement.trim().replace(/[?.!]$/, '')
+  return `${trimmed}.`
+}
+
+const addUniqueResumeValue = (values: string[], nextValue: string | null | undefined) => {
+  if (!nextValue || values.includes(nextValue)) {
+    return
+  }
+
+  values.push(nextValue)
+}
+
+const addResumeFilterValues = (filtersApplied: Set<string>, filters: UIState['active_filters']) => {
+  if (filters.body_style) {
+    filtersApplied.add(filters.body_style)
+  }
+
+  if (filters.fuel) {
+    filtersApplied.add(filters.fuel)
+  }
+}
+
+const collectResumeActionState = (
+  action: UIAction,
+  vehicleIds: string[],
+  comparedVehicleIds: Set<string>,
+  filtersApplied: Set<string>,
+) => {
+  if (action.type === 'highlight_vehicle') {
+    addUniqueResumeValue(vehicleIds, action.id)
+    return false
+  }
+
+  if (action.type === 'update_vehicle_filters') {
+    addResumeFilterValues(filtersApplied, action.filters)
+    addUniqueResumeValue(vehicleIds, action.highlight_vehicle_id)
+    for (const vehicleId of action.filters.ids ?? []) {
+      addUniqueResumeValue(vehicleIds, vehicleId)
+    }
+    return false
+  }
+
+  if (action.type === 'compare_vehicles') {
+    for (const vehicleId of action.vehicle_ids) {
+      comparedVehicleIds.add(vehicleId)
+      addUniqueResumeValue(vehicleIds, vehicleId)
+    }
+    return false
+  }
+
+  if (action.type === 'navigate' && action.url.startsWith('/vehicles/')) {
+    addUniqueResumeValue(vehicleIds, action.url.replace('/vehicles/', ''))
+    return false
+  }
+
+  return action.type === 'navigate' && action.url.startsWith('/us/en/build')
+}
+
+const buildBootstrapResumeExtract = (conversation: ConversationStateSnapshot): SessionSummaryExtract => {
+  const vehicleIds: string[] = []
+  const comparedVehicleIds = new Set<string>()
+  const filtersApplied = new Set<string>()
+  addUniqueResumeValue(vehicleIds, conversation.ui_state.selected_vehicle)
+  addUniqueResumeValue(vehicleIds, conversation.ui_state.highlighted_vehicle_id)
+  addResumeFilterValues(filtersApplied, conversation.ui_state.active_filters)
+
+  for (const vehicleId of conversation.ui_state.comparison_vehicle_ids) {
+    comparedVehicleIds.add(vehicleId)
+    addUniqueResumeValue(vehicleIds, vehicleId)
+  }
+
+  let buildAndPriceStarted = false
+
+  for (const action of conversation.last_actions) {
+    if (collectResumeActionState(action, vehicleIds, comparedVehicleIds, filtersApplied)) {
+      buildAndPriceStarted = true
+    }
+  }
+
+  return {
+    vehicleIds,
+    comparedVehicleIds: [...comparedVehicleIds],
+    filtersApplied: [...filtersApplied],
+    buildAndPriceStarted,
+    lastActivityTs: Date.now(),
+  }
+}
+
+const buildBootstrapSessionResume = (conversation: ConversationStateSnapshot): SessionResumeData | null => {
+  if (!conversation.resume_greeting) {
+    return null
+  }
+
+  const hasStructuredRestoreData =
+    conversation.last_actions.length > 0 ||
+    conversation.ui_state.current_page !== HOME_ROUTE ||
+    conversation.ui_state.comparison_vehicle_ids.length > 0 ||
+    Boolean(conversation.ui_state.selected_vehicle) ||
+    Boolean(conversation.ui_state.highlighted_vehicle_id)
+
+  if (!hasStructuredRestoreData) {
+    return null
+  }
+
+  return {
+    summary: normalizeBootstrapResumeSummary(conversation.resume_greeting),
+    extract: buildBootstrapResumeExtract(conversation),
+    lastUiState: conversation.ui_state,
+    lastActions: conversation.last_actions,
+    withinTtl: true,
+  }
+}
+
+type AuthResolvedOptions = {
+  expectBootstrapResume?: boolean
+}
+
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
+  const initialPendingResume = readInitialPendingResume()
+  const [conversationId, setConversationId] = useState<string | null>(null)
   const [uiState, setUiState] = useState<UIState>(() => buildInitialUiStateFromPathname(location.pathname))
   const [messages, setMessages] = useState<AgentMessage[]>(initialMessages)
   const [followUpSuggestions, setFollowUpSuggestions] = useState<string[]>(quickPrompts)
+  const [comparisonMessage, setComparisonMessage] = useState<string | null>(null)
+  const [activeSpecView, setActiveSpecView] = useState<ActiveSpecView | null>(null)
   const [lastActions, setLastActions] = useState<UIAction[]>([])
   const [input, setInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isChatCollapsed, setIsChatCollapsed] = useState(() => {
-    if (typeof window === 'undefined') {
-      return false
-    }
-
-    return window.localStorage.getItem(CHAT_PANEL_STORAGE_KEY) === 'true'
-  })
+  const [isChatCollapsed, setIsChatCollapsed] = useState(true)
+  const [isWelcomePopupOpen, setIsWelcomePopupOpen] = useState(false)
   const [apiStatus, setApiStatus] = useState<ApiStatus>({ state: 'checking' })
-  const [remotePreview, setRemotePreview] = useState<{
-    summary: string
-    hits: RemoteSearchHit[]
-  } | null>(null)
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null)
+  const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatus>('loading')
+  const [sessionResume, setSessionResume] = useState<SessionResumeData | null>(initialPendingResume)
+  const [isVehiclesMenuOpen, setIsVehiclesMenuOpen] = useState(false)
+  const sessionResumeChoiceMadeRef = useRef(!initialPendingResume)
   const messageListRef = useRef<HTMLDivElement | null>(null)
   const vehicleSectionRef = useRef<HTMLElement | null>(null)
   const comparisonSectionRef = useRef<HTMLElement | null>(null)
+  const vehiclesMenuRef = useRef<HTMLDivElement | null>(null)
   const savedChatScrollRef = useRef(0)
   const shouldRestoreScrollRef = useRef(false)
   const pendingScrollTargetRef = useRef<'vehicles' | 'comparison' | null>(null)
-  const deferredInput = useDeferredValue(input)
+  const pendingScrollBehaviorRef = useRef<ScrollBehavior>('smooth')
+  const conversationIdRef = useRef<string | null>(null)
+  const uiStateRef = useRef(uiState)
+  const lastActionsRef = useRef<UIAction[]>([])
+  const persistedConversationPageRef = useRef<string>(uiState.current_page)
+  const awaitingBootstrapResumeRef = useRef(false)
+  const suppressBootstrapConversationRef = useRef(Boolean(initialPendingResume))
+  const suppressWelcomePopupRef = useRef(Boolean(initialPendingResume) || readSuppressBootstrapHistory())
+  const manualSyncTimeoutRef = useRef<number | null>(null)
+  const pendingSyncRequestRef = useRef<SyncStateRequest | null>(null)
   const isHomeView =
     uiState.current_page === '/us/en' &&
     uiState.active_filters.body_style === undefined &&
@@ -114,11 +516,200 @@ function App() {
   const showVehicleView = !isHomeView || uiState.open_modal === 'comparison'
   const visibleVehicles = deriveVisibleVehicles(vehicles, uiState)
   const comparisonVehicles = vehicles.filter((vehicle) => uiState.comparison_vehicle_ids.includes(vehicle.id))
-  const previewAnswer = deferredInput.trim() ? composeChatAnswer(deferredInput) : null
+  const specTableVehicles = activeSpecView ? findVehiclesByIds(activeSpecView.vehicleIds).slice(0, 3) : []
+  const comparisonReady = canOpenComparison(uiState.comparison_vehicle_ids)
   const activeCategory = uiState.active_filters.body_style
   const isFutureVehiclesView = activeCategory === 'Future Vehicles'
   const vehicleViewTitle = activeCategory ?? (showVehicleView ? 'Filtered vehicles' : 'Featured vehicles')
   const isDetailRoute = location.pathname.startsWith('/vehicles/')
+
+  const queueManualSync = (payload: SyncStateRequest) => {
+    pendingSyncRequestRef.current = payload
+
+    if (manualSyncTimeoutRef.current !== null) {
+      globalThis.window.clearTimeout(manualSyncTimeoutRef.current)
+    }
+
+    manualSyncTimeoutRef.current = globalThis.window.setTimeout(() => {
+      manualSyncTimeoutRef.current = null
+      const pendingPayload = pendingSyncRequestRef.current
+      pendingSyncRequestRef.current = null
+
+      if (!pendingPayload) {
+        return
+      }
+
+      void fetchSyncState(pendingPayload)
+        .then((syncResponse) => {
+          conversationIdRef.current = syncResponse.conversation_id
+          setConversationId(syncResponse.conversation_id)
+        })
+        .catch(() => undefined)
+    }, MANUAL_SYNC_DELAY_MS)
+  }
+
+  const syncUiStateNow = (payload: SyncStateRequest) => {
+    pendingSyncRequestRef.current = null
+
+    if (manualSyncTimeoutRef.current !== null) {
+      globalThis.window.clearTimeout(manualSyncTimeoutRef.current)
+      manualSyncTimeoutRef.current = null
+    }
+
+    void fetchSyncState(payload)
+      .then((syncResponse) => {
+        conversationIdRef.current = syncResponse.conversation_id
+        setConversationId(syncResponse.conversation_id)
+      })
+      .catch(() => undefined)
+  }
+
+  const commitLocalUiState = ({
+    nextUiState,
+    nextLastActions,
+    syncAction,
+    syncMode = 'debounced',
+  }: {
+    nextUiState: UIState
+    nextLastActions: UIAction[]
+    syncAction: UIAction | null
+    syncMode?: 'debounced' | 'immediate'
+  }) => {
+    uiStateRef.current = nextUiState
+    lastActionsRef.current = nextLastActions
+    persistedConversationPageRef.current = nextUiState.current_page
+    setUiState(nextUiState)
+    setLastActions(nextLastActions)
+    persistGuestResumeSnapshot(nextUiState, nextLastActions)
+
+    if (bootstrapStatus !== 'ready') {
+      return
+    }
+
+    const payload = {
+      conversation_id: conversationIdRef.current ?? undefined,
+      ui_action: normalizeSyncEventAction(syncAction),
+      ui_state: nextUiState,
+      last_actions: nextLastActions,
+    }
+
+    if (syncMode === 'immediate') {
+      syncUiStateNow(payload)
+      return
+    }
+
+    queueManualSync(payload)
+  }
+
+  const dispatchAssistantAction = (uiAction: UIAction | null) => {
+    dispatchNavigationSideEffects({ uiAction, isDetailRoute, navigate })
+
+    if (uiAction?.type !== 'compare_vehicles') {
+      setComparisonMessage(null)
+    }
+
+    if (uiAction?.type === 'compare_vehicles') {
+      pendingScrollTargetRef.current = 'comparison'
+    } else if (
+      uiAction?.type === 'update_vehicle_filters' ||
+      uiAction?.type === 'sort_vehicles' ||
+      uiAction?.type === 'navigate' ||
+      uiAction?.type === 'clear_filters' ||
+      uiAction?.type === 'highlight_vehicle'
+    ) {
+      pendingScrollTargetRef.current = 'vehicles'
+    }
+
+    // Log session events for later summarization
+    if (uiAction?.type === 'update_vehicle_filters') {
+      const filterLabel = uiAction.filters.body_style ?? uiAction.filters.fuel ?? 'filter'
+      logSessionEvent(makeFilterAppliedEvent(filterLabel))
+    } else if (
+      uiAction?.type === 'navigate' &&
+      typeof uiAction.url === 'string' &&
+      uiAction.url.startsWith('/us/en/build')
+    ) {
+      logSessionEvent(makeBuildAndPriceStartedEvent())
+    }
+
+    const nextUiState = applyUiAction(uiStateRef.current, uiAction)
+    const nextLastActions = buildLastActions(lastActionsRef.current, uiAction)
+
+    uiStateRef.current = nextUiState
+    lastActionsRef.current = nextLastActions
+    setUiState(nextUiState)
+    setLastActions(nextLastActions)
+    persistGuestResumeSnapshot(nextUiState, nextLastActions)
+  }
+
+  const handleToggleComparison = (vehicleId: string) => {
+    setActiveSpecView(null)
+    const result = toggleComparisonSelection(uiStateRef.current.comparison_vehicle_ids, vehicleId)
+    setComparisonMessage(result.message)
+
+    const wasAlreadyIn = uiStateRef.current.comparison_vehicle_ids.includes(vehicleId)
+    logSessionEvent(
+      wasAlreadyIn ? makeRemoveFromCompareEvent(vehicleId) : makeAddToCompareEvent(vehicleId),
+    )
+
+    const currentUiState = uiStateRef.current
+    const shouldCloseComparison = currentUiState.open_modal === 'comparison' && !canOpenComparison(result.vehicleIds)
+    const nextUiState = {
+      ...currentUiState,
+      comparison_vehicle_ids: result.vehicleIds,
+      open_modal: shouldCloseComparison ? null : currentUiState.open_modal,
+      current_component: shouldCloseComparison ? 'VehicleGrid' : currentUiState.current_component,
+    }
+    const syncAction = result.vehicleIds.length >= 2
+      ? { type: 'compare_vehicles', vehicle_ids: result.vehicleIds } as const
+      : null
+    const nextLastActions = buildLastActions(lastActionsRef.current, syncAction)
+
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions,
+      syncAction,
+    })
+  }
+
+  const handleOpenComparison = () => {
+    if (!comparisonReady) {
+      return
+    }
+
+    setActiveSpecView(null)
+    setComparisonMessage(null)
+    pendingScrollTargetRef.current = 'comparison'
+
+    const uiAction = {
+      type: 'compare_vehicles',
+      vehicle_ids: uiStateRef.current.comparison_vehicle_ids,
+    } as const
+    const nextUiState = applyUiAction(uiStateRef.current, uiAction)
+    const nextLastActions = buildLastActions(lastActionsRef.current, uiAction)
+
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions,
+      syncAction: uiAction,
+    })
+  }
+
+  const handleCloseComparison = () => {
+    setActiveSpecView(null)
+    setComparisonMessage(null)
+    const nextUiState = {
+      ...uiStateRef.current,
+      open_modal: null,
+      current_component: 'VehicleGrid',
+    }
+
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions: lastActionsRef.current,
+      syncAction: null,
+    })
+  }
 
   const browseExperienceElement = (
     <BrowseExperience
@@ -126,20 +717,262 @@ function App() {
       isFutureVehiclesView={isFutureVehiclesView}
       vehicleViewTitle={vehicleViewTitle}
       visibleVehicles={visibleVehicles}
+      selectedComparisonVehicleIds={uiState.comparison_vehicle_ids}
       comparisonVehicles={comparisonVehicles}
+      comparisonMessage={comparisonMessage}
       highlightedVehicleId={uiState.highlighted_vehicle_id}
+      specTableVehicles={specTableVehicles}
+      highlightedSpecs={activeSpecView?.highlightedSpecs ?? []}
       openModal={uiState.open_modal}
       vehicleSectionRef={vehicleSectionRef}
       comparisonSectionRef={comparisonSectionRef}
-      onCloseComparison={() => setUiState((current) => ({ ...current, open_modal: null }))}
+      canOpenComparison={comparisonReady}
+      onOpenComparison={handleOpenComparison}
+      onToggleComparison={handleToggleComparison}
+      onCloseComparison={handleCloseComparison}
       homeHeroVideoUrl={HYUNDAI_HERO_VIDEO}
       homeHeroPosterUrl={HYUNDAI_HERO_POSTER}
     />
   )
 
+  const hydrateFromBootstrap = (
+    bootstrap: SessionBootstrapResponse,
+    options?: { suppressConversationHistory?: boolean; suppressConversationState?: boolean },
+  ) => {
+    const suppressConversationHistory = options?.suppressConversationHistory ?? false
+    const suppressConversationState = options?.suppressConversationState ?? false
+    const shouldBuildBootstrapResume =
+      awaitingBootstrapResumeRef.current &&
+      bootstrap.auth.kind === 'authenticated' &&
+      !suppressConversationHistory &&
+      !suppressConversationState
+    const bootstrapResume = shouldBuildBootstrapResume
+      ? buildBootstrapSessionResume(bootstrap.conversation)
+      : null
+
+    awaitingBootstrapResumeRef.current = false
+
+    const nextUiState = suppressConversationState || bootstrapResume
+      ? buildInitialUiStateFromPathname(location.pathname)
+      : reconcileBootstrapUiState(location.pathname, bootstrap.conversation.ui_state)
+    const nextLastActions = suppressConversationState || bootstrapResume ? [] : bootstrap.conversation.last_actions
+
+    conversationIdRef.current = bootstrap.conversation.conversation_id
+    uiStateRef.current = nextUiState
+    lastActionsRef.current = nextLastActions
+    persistedConversationPageRef.current = suppressConversationState || bootstrapResume
+      ? nextUiState.current_page
+      : bootstrap.conversation.ui_state.current_page
+
+    if (bootstrapResume) {
+      persistPendingSessionResume(bootstrapResume)
+      sessionResumeChoiceMadeRef.current = false
+      suppressWelcomePopupRef.current = true
+      setIsWelcomePopupOpen(false)
+    }
+
+    setAuthStatus(bootstrap.auth)
+    setConversationId(bootstrap.conversation.conversation_id)
+    setMessages(suppressConversationHistory || bootstrapResume ? initialMessages : buildBootstrapMessages(bootstrap.conversation))
+    setUiState(nextUiState)
+    setLastActions(nextLastActions)
+    setActiveSpecView(null)
+    setSessionResume((current) => bootstrapResume ?? (suppressConversationState ? current : null))
+  }
+
+  const restoreBootstrapFallback = () => {
+    const fallbackUiState = buildInitialUiStateFromPathname(location.pathname)
+
+    conversationIdRef.current = null
+    uiStateRef.current = fallbackUiState
+    lastActionsRef.current = []
+    persistedConversationPageRef.current = fallbackUiState.current_page
+    setAuthStatus({ kind: 'guest', guest_session_id: '' })
+    setConversationId(null)
+    setMessages(initialMessages)
+    setUiState(fallbackUiState)
+    setLastActions([])
+    setActiveSpecView(null)
+  }
+
+  const refreshBootstrapState = async () => {
+    const bootstrap = await fetchBootstrap()
+    const shouldSuppressBootstrapHistory = readSuppressBootstrapHistory()
+    const suppressConversationHistory =
+      suppressBootstrapConversationRef.current ||
+      Boolean(sessionResume && !sessionResumeChoiceMadeRef.current) ||
+      shouldSuppressBootstrapHistory
+    suppressBootstrapConversationRef.current = false
+    hydrateFromBootstrap(bootstrap, {
+      suppressConversationHistory,
+      suppressConversationState: Boolean(sessionResume && !sessionResumeChoiceMadeRef.current),
+    })
+  }
+
+  const handleLogout = async () => {
+    try {
+      await logout()
+    } catch {
+      // Ignore logout errors — clear state regardless.
+    }
+    // Reset to a fresh guest session then reload so the UI fully reflects guest state.
+    clearGuestSessionEvents()
+    clearPendingSessionResume()
+    clearSuppressBootstrapHistory()
+    awaitingBootstrapResumeRef.current = false
+    suppressWelcomePopupRef.current = false
+    setAuthStatus(null)
+    setSessionResume(null)
+    setMessages(initialMessages)
+    await refreshBootstrapState()
+    globalThis.location.reload()
+  }
+
   useEffect(() => {
-    window.localStorage.setItem(CHAT_PANEL_STORAGE_KEY, String(isChatCollapsed))
-  }, [isChatCollapsed])
+    let cancelled = false
+
+    const loadBootstrap = async () => {
+      try {
+        const bootstrap = await fetchBootstrap()
+        if (cancelled) {
+          return
+        }
+
+        const shouldSuppressBootstrapHistory = readSuppressBootstrapHistory()
+        const suppressConversationHistory =
+          suppressBootstrapConversationRef.current ||
+          Boolean(sessionResume && !sessionResumeChoiceMadeRef.current) ||
+          shouldSuppressBootstrapHistory
+        suppressBootstrapConversationRef.current = false
+        hydrateFromBootstrap(bootstrap, {
+          suppressConversationHistory,
+          suppressConversationState: Boolean(sessionResume && !sessionResumeChoiceMadeRef.current),
+        })
+      } catch {
+        if (cancelled) {
+          return
+        }
+
+        restoreBootstrapFallback()
+      } finally {
+        if (!cancelled) {
+          setBootstrapStatus('ready')
+        }
+      }
+    }
+
+    void loadBootstrap()
+
+    return () => {
+      cancelled = true
+    }
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (bootstrapStatus !== 'ready') {
+      return
+    }
+
+    if (suppressWelcomePopupRef.current) {
+      setIsWelcomePopupOpen(false)
+      return
+    }
+
+    if (sessionResume && !sessionResumeChoiceMadeRef.current) {
+      setIsWelcomePopupOpen(false)
+      return
+    }
+
+    setIsWelcomePopupOpen(true)
+  }, [bootstrapStatus, sessionResume])
+
+  useEffect(() => {
+    conversationIdRef.current = conversationId
+  }, [conversationId])
+
+  useEffect(() => {
+    uiStateRef.current = uiState
+  }, [uiState])
+
+  useEffect(() => {
+    lastActionsRef.current = lastActions
+  }, [lastActions])
+
+  useEffect(() => {
+    if (!isVehiclesMenuOpen) {
+      return undefined
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (vehiclesMenuRef.current && !vehiclesMenuRef.current.contains(event.target as Node)) {
+        setIsVehiclesMenuOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsVehiclesMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isVehiclesMenuOpen])
+
+  useEffect(() => {
+    setIsVehiclesMenuOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (bootstrapStatus !== 'ready') {
+      return
+    }
+
+    const normalizedPathname = normalizePathnameForUiState(location.pathname)
+    if (isAuthRoutePath(location.pathname)) {
+      return
+    }
+
+    if (
+      normalizedPathname === uiStateRef.current.current_page &&
+      normalizedPathname === persistedConversationPageRef.current
+    ) {
+      return
+    }
+
+    const uiAction = { type: 'navigate', url: normalizedPathname } as const
+    const nextUiState = buildRouteUiState(normalizedPathname, uiStateRef.current)
+    const nextLastActions = buildLastActions(lastActionsRef.current, uiAction)
+
+    if (!normalizedPathname.startsWith('/vehicles/')) {
+      pendingScrollTargetRef.current = 'vehicles'
+    } else {
+      // Log a view_vehicle event for detail page visits
+      const vehicleId = normalizedPathname.replace('/vehicles/', '')
+      if (vehicleId) {
+        logSessionEvent(makeViewVehicleEvent(vehicleId))
+      }
+    }
+
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions,
+      syncAction: uiAction,
+    })
+  }, [bootstrapStatus, location.pathname])
+
+  useEffect(() => {
+    return () => {
+      if (manualSyncTimeoutRef.current !== null) {
+        globalThis.window.clearTimeout(manualSyncTimeoutRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const list = messageListRef.current
@@ -190,36 +1023,6 @@ function App() {
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-
-    if (!deferredInput.trim() || apiStatus.state !== 'ready') {
-      setRemotePreview(null)
-      return () => {
-        cancelled = true
-      }
-    }
-
-    const lookup = async () => {
-      try {
-        const response = await fetchCatalogSearch(deferredInput, 4)
-        if (!cancelled) {
-          setRemotePreview({ summary: response.summary, hits: response.hits })
-        }
-      } catch {
-        if (!cancelled) {
-          setRemotePreview(null)
-        }
-      }
-    }
-
-    void lookup()
-
-    return () => {
-      cancelled = true
-    }
-  }, [apiStatus.state, deferredInput])
-
-  useEffect(() => {
     const pendingTarget = pendingScrollTargetRef.current
     if (!pendingTarget) {
       return
@@ -227,32 +1030,23 @@ function App() {
 
     const target = pendingTarget === 'comparison' ? comparisonSectionRef.current : vehicleSectionRef.current
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      target.scrollIntoView({ behavior: pendingScrollBehaviorRef.current, block: 'start' })
     }
 
     pendingScrollTargetRef.current = null
+    pendingScrollBehaviorRef.current = 'smooth'
   }, [uiState, comparisonVehicles.length])
 
-  const dispatchAction = (uiAction: UIAction | null) => {
-    dispatchNavigationSideEffects({ uiAction, isDetailRoute, navigate })
+  useEffect(() => {
+    const nextSuggestions = buildContextualSuggestions({
+      isDetailRoute,
+      uiState,
+      visibleVehicles,
+      comparisonVehicles,
+    })
 
-    if (uiAction?.type === 'compare_vehicles') {
-      pendingScrollTargetRef.current = 'comparison'
-    } else if (
-      uiAction?.type === 'update_vehicle_filters' ||
-      uiAction?.type === 'sort_vehicles' ||
-      uiAction?.type === 'navigate' ||
-      uiAction?.type === 'clear_filters' ||
-      uiAction?.type === 'highlight_vehicle'
-    ) {
-      pendingScrollTargetRef.current = 'vehicles'
-    }
-
-    setUiState((current) => applyUiAction(current, uiAction))
-    if (uiAction) {
-      setLastActions((current) => [...current.slice(-4), uiAction])
-    }
-  }
+    setFollowUpSuggestions((current) => (sameSuggestions(current, nextSuggestions) ? current : nextSuggestions))
+  }, [comparisonVehicles, isDetailRoute, uiState, visibleVehicles])
 
   const collapseChat = () => {
     if (messageListRef.current) {
@@ -267,28 +1061,101 @@ function App() {
     setIsChatCollapsed(false)
   }
 
-  const submitPrompt = async (prompt: string, inputSource: AgentTurnInputSource = { type: 'free_text' }) => {
+  const dismissWelcomePopup = () => {
+    setIsWelcomePopupOpen(false)
+  }
+
+  const tryWelcomePopup = () => {
+    dismissWelcomePopup()
+    expandChat()
+  }
+
+  const clearResumePromptForNewChat = () => {
+    const resetUiState = buildFreshChatUiState()
+
+    sessionResumeChoiceMadeRef.current = true
+    clearGuestSessionEvents()
+    clearPendingSessionResume()
+    persistSuppressBootstrapHistory()
+    suppressWelcomePopupRef.current = true
+    setIsWelcomePopupOpen(false)
+    setComparisonMessage(null)
+    setSessionResume(null)
+    setMessages(initialMessages)
+    setActiveSpecView(null)
+
+    commitLocalUiState({
+      nextUiState: resetUiState,
+      nextLastActions: [],
+      syncAction: null,
+      syncMode: 'immediate',
+    })
+
+    if (normalizePathnameForUiState(location.pathname) !== HOME_ROUTE) {
+      navigate(HOME_ROUTE)
+    }
+
+    return {
+      resetUiState,
+      resetLastActions: [] as UIAction[],
+    }
+  }
+
+  const submitPrompt = async (prompt: string, inputSource: AgentTurnInputSource = FREE_TEXT_INPUT_SOURCE) => {
+    if (bootstrapStatus !== 'ready' || isSubmitting) {
+      return
+    }
+
     const question = prompt.trim()
     if (!question) {
       return
     }
 
+    const shouldTreatSubmitAsNewChat =
+      inputSource.type === 'free_text' &&
+      Boolean(sessionResume && !sessionResumeChoiceMadeRef.current)
+    const sessionSummary =
+      shouldTreatSubmitAsNewChat || !sessionResume || sessionResumeChoiceMadeRef.current
+        ? null
+        : sessionResume.summary
+
+    const resetConversationState = shouldTreatSubmitAsNewChat
+      ? clearResumePromptForNewChat()
+      : null
+
+    if (!shouldTreatSubmitAsNewChat) {
+      clearSuppressBootstrapHistory()
+    }
+
+    const requestUiState = resetConversationState?.resetUiState ?? uiStateRef.current
+    const requestLastActions = resetConversationState?.resetLastActions ?? lastActionsRef.current
+
+    suppressWelcomePopupRef.current = true
+    setIsWelcomePopupOpen(false)
+
     setIsSubmitting(true)
+    setInput('')
+    setMessages((current) => [...current, { role: 'user', content: question }])
 
     let content = ''
     let nextAction: UIAction | null = null
     let responseUsage: AgentUsage | null = null
 
+    logSessionEvent(makeChatEvent('user', question))
+
     try {
       const response = await fetchAgentTurn({
         prompt: question,
-        ui_state: uiState,
-        history: messages,
-        last_actions: lastActions,
+        conversation_id: conversationIdRef.current ?? undefined,
+        ui_state: requestUiState,
+        last_actions: requestLastActions,
         input_source: inputSource,
+        ...(sessionSummary ? { session_summary: sessionSummary } : {}),
       })
+      conversationIdRef.current = response.conversation_id
+      setConversationId(response.conversation_id)
       nextAction = response.ui_action
-      const projectedState = applyUiAction(uiState, nextAction)
+      const projectedState = applyUiAction(requestUiState, nextAction)
       const usesProjectedFilterSuggestions =
         nextAction?.type === 'update_vehicle_filters' ||
         (nextAction?.type === 'navigate' && projectedState.active_filters.body_style !== undefined)
@@ -312,6 +1179,14 @@ function App() {
             : suggestionVehicles,
         preferredCollection: projectedState.active_filters.body_style,
       })
+      setActiveSpecView(
+        response.highlighted_specs && response.highlighted_specs.length > 0 && (response.intent.vehicle_ids?.length ?? 0) > 0
+          ? {
+              vehicleIds: response.intent.vehicle_ids?.slice(0, 3) ?? [],
+              highlightedSpecs: response.highlighted_specs,
+            }
+          : null,
+      )
       responseUsage = response.usage
       setFollowUpSuggestions(Array.isArray(response.suggestions) && response.suggestions.length > 0 ? response.suggestions : quickPrompts)
       if (apiStatus.state !== 'ready') {
@@ -322,9 +1197,9 @@ function App() {
         const response = composeChatAnswer(question)
         content = formatVehicleSuggestionReply(
           response.summary,
-          'Local retrieval preview',
+          'Suggested vehicles',
           response.hits.map((hit) => hit.vehicle),
-          uiState.active_filters.body_style,
+          requestUiState.active_filters.body_style,
         )
         const message = error instanceof Error ? error.message : 'Agent request failed'
         content = `${content}\n\nFalling back to local retrieval because the agent API failed: ${message}`
@@ -334,6 +1209,7 @@ function App() {
           output_tokens: null,
           estimated_cost_usd: null,
         }
+        setActiveSpecView(null)
         setApiStatus({ state: 'offline', message })
       } catch {
         const message = error instanceof Error ? error.message : 'Agent request failed'
@@ -344,37 +1220,265 @@ function App() {
           output_tokens: null,
           estimated_cost_usd: null,
         }
+        setActiveSpecView(null)
         setApiStatus({ state: 'offline', message })
       }
     }
 
-    setMessages((current) => [
-      ...current,
-      { role: 'user', content: question },
-      { role: 'assistant', content, usage: responseUsage },
-    ])
-    dispatchAction(nextAction)
-    setInput('')
+    logSessionEvent(makeChatEvent('assistant', content))
+    setMessages((current) => [...current, { role: 'assistant', content, usage: responseUsage }])
+    dispatchAssistantAction(nextAction)
     setIsSubmitting(false)
+  }
+
+  const handleAuthResolved = async (resumeData: SessionResumeData | null, options: AuthResolvedOptions = {}) => {
+    const nextSessionResume = resumeData?.withinTtl ? resumeData : null
+
+    awaitingBootstrapResumeRef.current = Boolean(options.expectBootstrapResume && !nextSessionResume)
+
+    if (options.expectBootstrapResume) {
+      clearGuestSessionEvents()
+    }
+
+    if (nextSessionResume) {
+      persistPendingSessionResume(nextSessionResume)
+    } else {
+      clearPendingSessionResume()
+    }
+
+    suppressBootstrapConversationRef.current = Boolean(nextSessionResume)
+    sessionResumeChoiceMadeRef.current = !nextSessionResume
+    if (nextSessionResume || options.expectBootstrapResume) {
+      const resetUiState = buildInitialUiStateFromPathname(HOME_ROUTE)
+
+      pendingScrollTargetRef.current = null
+      uiStateRef.current = resetUiState
+      lastActionsRef.current = []
+      setUiState(resetUiState)
+      setLastActions([])
+      setMessages(initialMessages)
+      setActiveSpecView(null)
+      suppressWelcomePopupRef.current = true
+      setIsWelcomePopupOpen(false)
+    }
+    setSessionResume(nextSessionResume)
+  }
+
+  const handleResumeContinue = () => {
+    if (!sessionResume) {
+      return
+    }
+
+    sessionResumeChoiceMadeRef.current = true
+    const resumeDetailRoute = readResumeDetailRoute(sessionResume)
+    const nextUiState = buildResumeUiState({
+      pathname: location.pathname,
+      currentUiState: uiStateRef.current,
+      resumeData: sessionResume,
+    })
+    const nextLastActions = sessionResume.lastActions.length > 0
+      ? sessionResume.lastActions
+      : lastActionsRef.current
+
+    pendingScrollTargetRef.current = nextUiState.open_modal === 'comparison' ? 'comparison' : 'vehicles'
+    clearPendingSessionResume()
+    persistSuppressBootstrapHistory()
+    suppressWelcomePopupRef.current = true
+    setIsWelcomePopupOpen(false)
+
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions,
+      syncAction: null,
+      syncMode: 'immediate',
+    })
+
+    if (
+      resumeDetailRoute &&
+      normalizePathnameForUiState(location.pathname) !== resumeDetailRoute
+    ) {
+      navigate(resumeDetailRoute)
+    }
+
+    setActiveSpecView(null)
+    setSessionResume(null)
+  }
+
+  const handleResumeNewChat = () => {
+    clearResumePromptForNewChat()
+  }
+
+  const handleCategoryShortcut = (category: (typeof categories)[number]) => {
+    void submitPrompt(buildCategoryPrompt(category), {
+      type: 'category_button',
+      category,
+    })
+  }
+
+  const handleHeaderCategorySelect = (category: (typeof categories)[number]) => {
+    setIsVehiclesMenuOpen(false)
+    setIsWelcomePopupOpen(false)
+    setActiveSpecView(null)
+    setComparisonMessage(null)
+
+    const uiAction = {
+      type: 'navigate',
+      url: categoryRouteByName[category],
+    } as const
+    const nextUiState = applyUiAction(uiStateRef.current, uiAction)
+    const nextLastActions = buildLastActions(lastActionsRef.current, uiAction)
+
+    pendingScrollTargetRef.current = 'vehicles'
+    pendingScrollBehaviorRef.current = 'auto'
+    dispatchNavigationSideEffects({ uiAction, isDetailRoute, navigate })
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions,
+      syncAction: uiAction,
+    })
+  }
+
+  const handleHomeNavigation = () => {
+    setIsVehiclesMenuOpen(false)
+    setIsWelcomePopupOpen(false)
+    setActiveSpecView(null)
+    setComparisonMessage(null)
+
+    const isAlreadyShowingHomeHero = location.pathname === '/' && !showVehicleView && !isDetailRoute
+    if (isAlreadyShowingHomeHero) {
+      return
+    }
+
+    const uiAction = {
+      type: 'navigate',
+      url: HOME_ROUTE,
+    } as const
+    const nextUiState = applyUiAction(uiStateRef.current, uiAction)
+    const nextLastActions = buildLastActions(lastActionsRef.current, uiAction)
+
+    pendingScrollTargetRef.current = null
+
+    if (location.pathname !== '/') {
+      navigate('/')
+    }
+
+    commitLocalUiState({
+      nextUiState,
+      nextLastActions,
+      syncAction: uiAction,
+      syncMode: 'immediate',
+    })
+  }
+
+  const renderBrandHomeButton = () => (
+    <button
+      type="button"
+      className="brand-home-button"
+      aria-label="Go to Hyundai home"
+      onClick={handleHomeNavigation}
+    >
+      <img src={hyundaiHeaderLogo} alt="Hyundai" className="brand-logo-image" />
+    </button>
+  )
+
+  const renderHeader = (disabled: boolean) => (
+    <header className="site-header">
+      <div className="brand-lockup">{renderBrandHomeButton()}</div>
+      <div className="header-actions">
+        <nav aria-label="Primary">
+          {primaryNav.map((item) => (
+            item === 'Vehicles' ? (
+              <div key={item} className="site-nav-dropdown" ref={vehiclesMenuRef}>
+                <button
+                  type="button"
+                  className={`site-nav-link site-nav-link--button site-nav-link--active${isVehiclesMenuOpen ? ' site-nav-link--open' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={isVehiclesMenuOpen}
+                  disabled={disabled}
+                  onClick={() => setIsVehiclesMenuOpen((current) => !current)}
+                >
+                  {item}
+                </button>
+
+                {isVehiclesMenuOpen && !disabled ? (
+                  <div className="site-nav-dropdown-menu" role="menu" aria-label="Vehicle categories">
+                    {categories.map((category) => (
+                      <button
+                        key={category}
+                        type="button"
+                        className="site-nav-dropdown-item"
+                        role="menuitem"
+                        onClick={() => handleHeaderCategorySelect(category)}
+                      >
+                        {category}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <a href="https://www.hyundaiusa.com/us/en" key={item} className="site-nav-link">
+                {item}
+              </a>
+            )
+          ))}
+        </nav>
+        <ProfileMenu auth={authStatus} disabled={disabled} onLogout={() => void handleLogout()} />
+      </div>
+    </header>
+  )
+
+  // Auth pages render standalone — no app shell, no chat panel, no popup.
+  if (location.pathname === '/login') {
+    return <LoginPage onAuthResolved={handleAuthResolved} />
+  }
+  if (location.pathname === '/signup') {
+    return <SignupPage onAuthResolved={handleAuthResolved} />
+  }
+
+  if (bootstrapStatus === 'loading') {
+    return (
+      <div className={`app-shell ${isChatCollapsed ? 'chat-collapsed' : 'chat-expanded'}`}>
+        {renderHeader(true)}
+
+        <main className="layout">
+          <section className="experience-panel experience-panel--home" aria-label="Loading vehicle experience">
+            <section className="hero-home hero-home--expanded">
+              <div className="hero-content">
+                <p className="eyebrow">Restoring your session</p>
+                <h1>Loading your Hyundai experience.</h1>
+                <p className="hero-copy">We&apos;re restoring your latest chat and browsing state before the assistant becomes interactive.</p>
+              </div>
+            </section>
+          </section>
+
+          <aside className={`chat-panel ${isChatCollapsed ? 'collapsed' : 'expanded'}`} aria-label="HeyHyundai chatbot clone loading state">
+            <div className="chat-header">
+              <h2>Ask HeyHyundai</h2>
+            </div>
+            <div className="message-list" aria-live="polite">
+              <div className="message-row assistant">
+                <div className="message assistant thinking-indicator" aria-label="Loading saved conversation">
+                  <span>Loading saved conversation</span>
+                  <span className="thinking-dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </main>
+      </div>
+    )
   }
 
   return (
     <div className={`app-shell ${isChatCollapsed ? 'chat-collapsed' : 'chat-expanded'}`}>
-      <header className="site-header">
-        <div className="brand-lockup">
-          <span className="brand-mark">HYUNDAI</span>
-          <span className="brand-subtitle">Official site</span>
-        </div>
-        <nav aria-label="Primary">
-          {primaryNav.map((item) => (
-            <a href="https://www.hyundaiusa.com/us/en" key={item}>
-              {item}
-            </a>
-          ))}
-        </nav>
-      </header>
+      {renderHeader(bootstrapStatus !== 'ready')}
 
-      <main className="layout">
+      <main className={`layout ${!showVehicleView && !isDetailRoute ? 'layout--home' : ''}`}>
         <section className={`experience-panel ${!showVehicleView && !isDetailRoute ? 'experience-panel--home' : ''}`}>
           <Routes>
             {browseRoutePaths.map((path) => (
@@ -386,20 +1490,22 @@ function App() {
 
         <aside className={`chat-panel ${isChatCollapsed ? 'collapsed' : 'expanded'}`} aria-label="HeyHyundai chatbot clone">
           <div className="chat-header">
-            <div>
-              <p className="eyebrow">{chatIntro.title}</p>
-              <h2>Ask about the lineup</h2>
-            </div>
+            <h2>Ask HeyHyundai</h2>
             <button type="button" className="chat-close" onClick={collapseChat} aria-label="Collapse chatbot">
               <X size={16} strokeWidth={2} />
             </button>
           </div>
 
-          <p className="chat-note">
-            {apiStatus.state === 'offline' ? apiStatus.message : chatIntro.note}
-          </p>
+          {apiStatus.state === 'offline' ? <p className="chat-note">{apiStatus.message}</p> : null}
 
           <div className="message-list" ref={messageListRef} aria-live="polite">
+            {sessionResume ? (
+              <ResumePrompt
+                resumeData={sessionResume}
+                onContinue={handleResumeContinue}
+                onNewChat={handleResumeNewChat}
+              />
+            ) : null}
             {messages.map((message, index) => (
               <div key={`${message.role}-${index}`}>
                 <div className={`message-row ${message.role}`}>
@@ -431,11 +1537,7 @@ function App() {
                           key={category}
                           type="button"
                           className={category === activeCategory ? 'active' : ''}
-                          onClick={() =>
-                            void submitPrompt(buildCategoryPrompt(category), {
-                              type: 'category_button',
-                              category,
-                            })}
+                          onClick={() => handleCategoryShortcut(category)}
                         >
                           {category}
                         </button>
@@ -458,27 +1560,6 @@ function App() {
               </div>
             ) : null}
           </div>
-
-          {previewAnswer ? (
-            <div className="preview-card preview-inline">
-              <p className="eyebrow">{remotePreview ? 'pgvector preview' : 'Local retrieval preview'}</p>
-              <strong>{remotePreview?.summary ?? previewAnswer.summary}</strong>
-              <ul>
-                {remotePreview
-                  ? remotePreview.hits.map((hit) => (
-                      <li key={hit.id}>
-                        {hit.model} · ${hit.msrp.toLocaleString()} · {getVehicleCollectionLabel(hit, activeCategory)}
-                      </li>
-                    ))
-                  : previewAnswer.hits.map((hit) => (
-                      <li key={hit.vehicle.id}>
-                        {hit.vehicle.model} · ${hit.vehicle.msrp.toLocaleString()} ·{' '}
-                        {getVehicleCollectionLabel(hit.vehicle, activeCategory)}
-                      </li>
-                    ))}
-              </ul>
-            </div>
-          ) : null}
 
           <PromptSuggestions prompts={followUpSuggestions} onSelect={(prompt) => void submitPrompt(prompt)} />
 
@@ -507,16 +1588,22 @@ function App() {
             </div>
           </label>
         </aside>
+
+        <button
+          type="button"
+          className={`chat-fab ${isChatCollapsed ? 'visible' : 'hidden'}`}
+          onClick={expandChat}
+          aria-label="Open HeyHyundai"
+        >
+          <MessageCircle size={18} strokeWidth={2.1} />
+        </button>
       </main>
 
-      <button
-        type="button"
-        className={`chat-fab ${isChatCollapsed ? 'visible' : 'hidden'}`}
-        onClick={expandChat}
-        aria-label="Open HeyHyundai"
-      >
-        <MessageCircle size={18} strokeWidth={2.1} />
-      </button>
+      <WelcomePopup
+        open={isWelcomePopupOpen}
+        onTryItOut={tryWelcomePopup}
+        onDismiss={dismissWelcomePopup}
+      />
     </div>
   )
 }

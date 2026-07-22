@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160" fill="none">
+  <!-- Outer oval border -->
+  <ellipse cx="140" cy="80" rx="136" ry="75" stroke="white" stroke-width="5" fill="none"/>
+  <!-- Stylised H letterform paths matching the Hyundai badge -->
+  <!-- Left diagonal leg -->
+  <path d="M72 108 C72 108 78 52 98 44 C110 39 120 42 128 50 L100 110 C95 118 84 116 72 108Z"
+        fill="white"/>
+  <!-- Right diagonal leg -->
+  <path d="M208 52 C208 52 202 108 182 116 C170 121 160 118 152 110 L180 50 C185 42 196 44 208 52Z"
+        fill="white"/>
+  <!-- Centre crossbar -->
+  <path d="M115 74 C118 66 124 60 132 58 L148 58 C156 58 162 64 165 74 L170 92 C167 100 161 106 153 108 L127 108 C119 108 113 102 110 92Z"
+        fill="white"/>
+</svg>

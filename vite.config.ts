@@ -8,6 +8,7 @@ export default defineConfig({
     exclude: ['react-router-dom'],
   },
   server: {
+    host: '0.0.0.0',
     proxy: {
       '/api': 'http://localhost:8787',
     },

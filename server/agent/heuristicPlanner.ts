@@ -1,4 +1,5 @@
-import type { AgentTurnRequest, AgentTurnResponse, FilterState, UIAction } from '../../shared/agent.js'
+import type { AgentTurnRequest, AgentTurnResponse, FilterState, UIAction, UIState } from '../../shared/agent.js'
+import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import {
   detectCategory,
   detectFuel,
@@ -12,6 +13,10 @@ import {
   analyzeExactVehiclePrompt,
   buildConstrainedVehicleResponse,
   buildVehicleDetailResponse,
+  buildVehicleOverviewResponse,
+  buildVehicleSpecResponse,
+  isVehicleOverviewPrompt,
+  resolveVehicleSpecQuestion,
   resolveComparisonVehicleMatches,
 } from './deterministicPromptIntents.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
@@ -19,8 +24,13 @@ import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
 import { searchVehicles, searchVehiclesSql } from '../storage.js'
+import { initialUiState } from '../../src/lib/uiState.js'
 
-const buildResponse = (uiState: AgentTurnRequest['ui_state'], response: Omit<AgentTurnResponse, 'ok'>): AgentTurnResponse =>
+const FALLBACK_CONVERSATION_ID = 'ephemeral-conversation'
+const resolveConversationId = (request: AgentTurnRequest) => request.conversation_id ?? FALLBACK_CONVERSATION_ID
+const resolveUiState = (request: AgentTurnRequest): UIState => request.ui_state ?? initialUiState
+
+const buildResponse = (uiState: UIState, response: Omit<AgentTurnResponse, 'ok'>): AgentTurnResponse =>
   finalizeAgentTurnResponse(uiState, {
     ok: true,
     ...response,
@@ -41,7 +51,7 @@ const canUse = (tools: string[], toolName: string) => tools.includes(toolName)
 const mapVehiclesToIds = (matches: Array<{ id: string }>) => matches.map((vehicle) => vehicle.id)
 
 type PlanningContext = {
-  request: AgentTurnRequest
+  request: NormalizedAgentTurnRequest
   availableTools: string[]
   toolsCalled: string[]
   retrieval: AgentTurnResponse['retrieval']
@@ -52,6 +62,8 @@ type PlanningContext = {
   priceMax: number | undefined
   sortOption: string | undefined
 }
+
+type NormalizedAgentTurnRequest = AgentTurnRequest & { ui_state: UIState; conversation_id: string }
 
 const buildFilterResponse = (filters: FilterState) => {
   const phrases: string[] = []
@@ -77,6 +89,10 @@ const buildFilterSet = (context: PlanningContext): FilterState => {
   }
   if (context.priceMax !== undefined) {
     filters.price_max = context.priceMax
+  }
+
+  if (isSubjectivePrompt(context.prompt) && context.request.ui_state.active_filters.ids && !filters.ids) {
+    filters.ids = context.request.ui_state.active_filters.ids
   }
 
   return filters
@@ -216,6 +232,52 @@ const planHighlight = (context: PlanningContext) => {
   }
 }
 
+const planVehicleOverview = (context: PlanningContext) => {
+  const exactVehicleAnalysis = analyzeExactVehiclePrompt(context.prompt, context.request.input_source)
+  const vehicle = exactVehicleAnalysis.singleVehicleMatch
+
+  if (!vehicle || !isVehicleOverviewPrompt(context.prompt, vehicle)) {
+    return null
+  }
+
+  if (!canUse(context.availableTools, 'update_vehicle_filters')) {
+    return null
+  }
+
+  context.retrieval.sql_vehicle_ids = [vehicle.id]
+
+  return {
+    intent: { type: 'answer_question', query: context.prompt, vehicle_ids: [vehicle.id] },
+    uiAction: { type: 'update_vehicle_filters', filters: { ids: [vehicle.id] } } as const,
+    responseText: buildVehicleOverviewResponse(vehicle),
+  }
+}
+
+const planVehicleSpecQuestion = (context: PlanningContext) => {
+  const exactVehicleAnalysis = analyzeExactVehiclePrompt(context.prompt, context.request.input_source)
+  const specQuestion = resolveVehicleSpecQuestion(context.prompt, exactVehicleAnalysis.vehicleMatches)
+  if (!specQuestion) {
+    return null
+  }
+  if (!canUse(context.availableTools, 'update_vehicle_filters')) {
+    return null
+  }
+
+  const matchedVehicleIds = specQuestion.matchedVehicles.map((vehicle) => vehicle.id)
+  context.retrieval.sql_vehicle_ids = matchedVehicleIds
+
+  return {
+    intent: {
+      type: 'answer_question',
+      query: context.prompt,
+      vehicle_ids: matchedVehicleIds,
+    },
+    uiAction: { type: 'update_vehicle_filters' as const, filters: { ids: matchedVehicleIds } },
+    responseText: buildVehicleSpecResponse(specQuestion.matchedVehicles, specQuestion.highlightedSpecs),
+    highlightedSpecs: specQuestion.highlightedSpecs,
+  }
+}
+
 const planSubjective = async (context: PlanningContext) => {
   if (!isSubjectivePrompt(context.prompt)) {
     return null
@@ -234,8 +296,11 @@ const planSubjective = async (context: PlanningContext) => {
 
   context.toolsCalled.push('search_semantic')
   const semanticHits = await searchVehicles(context.prompt, 3)
-  context.retrieval.semantic_vehicle_ids = semanticHits.map((hit) => hit.id)
-  const lead = semanticHits[0]
+  const constrainedSemanticHits = activeFilters.ids && activeFilters.ids.length > 0
+    ? semanticHits.filter((hit) => activeFilters.ids?.includes(hit.id))
+    : semanticHits
+  context.retrieval.semantic_vehicle_ids = constrainedSemanticHits.map((hit) => hit.id)
+  const lead = constrainedSemanticHits[0]
   if (!lead) {
     return null
   }
@@ -265,20 +330,23 @@ const planSubjective = async (context: PlanningContext) => {
 
 const withValidation = (
   uiAction: UIAction | null,
-  request: AgentTurnRequest,
+  request: NormalizedAgentTurnRequest,
   responseText: string,
   suggestions: string[],
   usage: AgentTurnResponse['usage'],
   intent: AgentTurnResponse['intent'],
   toolsCalled: string[],
   retrieval: AgentTurnResponse['retrieval'],
+  highlightedSpecs?: VehicleSpecKey[],
 ): AgentTurnResponse => {
   const firstValidation = validateUiAction(uiAction, request.ui_state)
   if (firstValidation.status === 'passed') {
     return buildResponse(request.ui_state, {
+      conversation_id: request.conversation_id ?? FALLBACK_CONVERSATION_ID,
       intent,
       ui_action: uiAction,
       response: responseText,
+      highlighted_specs: highlightedSpecs,
       suggestions,
       usage,
       tools_called: toolsCalled,
@@ -292,9 +360,11 @@ const withValidation = (
     const secondValidation = validateUiAction(repairedAction, request.ui_state)
     if (secondValidation.status === 'passed') {
       return buildResponse(request.ui_state, {
+        conversation_id: request.conversation_id ?? FALLBACK_CONVERSATION_ID,
         intent,
         ui_action: repairedAction,
         response: responseText,
+        highlighted_specs: highlightedSpecs,
         suggestions,
         usage,
         tools_called: toolsCalled,
@@ -309,9 +379,11 @@ const withValidation = (
   }
 
   return buildResponse(request.ui_state, {
+    conversation_id: request.conversation_id ?? FALLBACK_CONVERSATION_ID,
     intent,
     ui_action: null,
     response: responseText,
+    highlighted_specs: highlightedSpecs,
     suggestions,
     usage,
     tools_called: toolsCalled,
@@ -325,25 +397,31 @@ const withValidation = (
 }
 
 export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Promise<AgentTurnResponse> => {
+  const uiState = resolveUiState(request)
+  const normalizedRequest: NormalizedAgentTurnRequest = {
+    ...request,
+    conversation_id: resolveConversationId(request),
+    ui_state: uiState,
+  }
   const prompt = request.prompt.trim()
   const categorySelection =
-    request.input_source?.type === 'category_button'
-      ? (request.input_source.category as ReturnType<typeof detectCategory>)
+    normalizedRequest.input_source?.type === 'category_button'
+      ? (normalizedRequest.input_source.category as ReturnType<typeof detectCategory>)
       : undefined
-  const availableTools = getAvailableTools(request.ui_state)
-  const componentCapabilities = getVisibleComponentCapabilities(request.ui_state)
+  const availableTools = getAvailableTools(uiState)
+  const componentCapabilities = getVisibleComponentCapabilities(uiState)
   const toolsCalled: string[] = []
   const retrieval = { sql_vehicle_ids: [] as string[], semantic_vehicle_ids: [] as string[] }
 
   const context: PlanningContext = {
-    request,
+    request: normalizedRequest,
     availableTools,
     toolsCalled,
     retrieval,
     prompt,
     normalized: prompt.toLowerCase(),
     category: categorySelection ?? detectCategory(prompt),
-    fuel: request.input_source?.type === 'category_button' ? undefined : detectFuel(prompt),
+    fuel: normalizedRequest.input_source?.type === 'category_button' ? undefined : detectFuel(prompt),
     priceMax: detectPriceMax(prompt),
     sortOption: detectSortOption(prompt),
   }
@@ -351,11 +429,14 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
   let intent: AgentTurnResponse['intent'] = { type: 'respond', query: prompt }
   let uiAction: UIAction | null = null
   let responseText = 'I could not map that to a site action yet.'
+  let highlightedSpecs: VehicleSpecKey[] | undefined
 
   const plannedAction =
     planClearFilters(context) ??
+    planVehicleSpecQuestion(context) ??
     planComparison(context) ??
     planSort(context) ??
+    planVehicleOverview(context) ??
     planHighlight(context) ??
     (await planFilterAction(context)) ??
     (await planSubjective(context))
@@ -364,17 +445,18 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     intent = plannedAction.intent
     uiAction = plannedAction.uiAction
     responseText = plannedAction.responseText
+    highlightedSpecs = plannedAction.highlightedSpecs
   }
 
   const suggestionContext = resolveSuggestionContext({
     uiAction,
     retrieval,
-    currentFilters: request.ui_state.active_filters,
+    currentFilters: uiState.active_filters,
     detectedCategory: context.category,
   })
   const suggestions = buildFollowUpSuggestions(suggestionContext)
 
-  const result = withValidation(uiAction, request, responseText, suggestions, heuristicUsage, intent, toolsCalled, retrieval)
+  const result = withValidation(uiAction, normalizedRequest, responseText, suggestions, heuristicUsage, intent, toolsCalled, retrieval, highlightedSpecs)
 
   logTurn({
     prompt,

@@ -1,4 +1,4 @@
-import { validRoutes, vehicleIds } from './catalog.js'
+import { filterLocalVehicles, validRoutes, vehicleIds } from './catalog.js'
 import { getAvailableTools } from './registry.js'
 import type { AgentValidation, UIAction, UIState } from '../../shared/agent.js'
 
@@ -59,6 +59,42 @@ const validateSort = (uiAction: Extract<UIAction, { type: 'sort_vehicles' }>, er
   }
 }
 
+const buildFallbackHighlightAction = (filters: UIState['active_filters']) => {
+  const fallbackVehicle = filterLocalVehicles(filters)[0] ?? filterLocalVehicles({})[0]
+
+  return fallbackVehicle
+    ? {
+        type: 'update_vehicle_filters',
+        filters,
+        highlight_vehicle_id: fallbackVehicle.id,
+      } as const
+    : null
+}
+
+const repairFilterAction = (uiAction: Extract<UIAction, { type: 'update_vehicle_filters' }>, uiState: UIState) => {
+  const repairedIds = uiAction.filters.ids?.filter((vehicleId) => vehicleIds.has(vehicleId))
+  const hadInvalidIds = Boolean(uiAction.filters.ids && repairedIds && repairedIds.length !== uiAction.filters.ids.length)
+  const hadInvalidHighlight = Boolean(uiAction.highlight_vehicle_id && !vehicleIds.has(uiAction.highlight_vehicle_id))
+
+  if (!hadInvalidIds && !hadInvalidHighlight) {
+    return null
+  }
+
+  const repairedFilters = repairedIds ? { ...uiAction.filters, ids: repairedIds } : uiAction.filters
+  const fallbackFilters = {
+    ...uiState.active_filters,
+    ...repairedFilters,
+  }
+  const fallbackVehicle = filterLocalVehicles(fallbackFilters)[0] ?? filterLocalVehicles(repairedFilters)[0] ?? filterLocalVehicles({})[0]
+
+  return {
+    type: 'update_vehicle_filters',
+    filters: repairedFilters,
+    ...(hadInvalidHighlight && fallbackVehicle ? { highlight_vehicle_id: fallbackVehicle.id } : {}),
+    ...(!hadInvalidHighlight && uiAction.highlight_vehicle_id ? { highlight_vehicle_id: uiAction.highlight_vehicle_id } : {}),
+  } as const
+}
+
 export const validateUiAction = (uiAction: UIAction | null, uiState: UIState): AgentValidation => {
   if (!uiAction) {
     return buildPassedValidation()
@@ -105,6 +141,17 @@ export const validateUiAction = (uiAction: UIAction | null, uiState: UIState): A
 export const repairUiAction = (uiAction: UIAction | null, uiState: UIState) => {
   if (!uiAction) {
     return null
+  }
+
+  if (uiAction.type === 'highlight_vehicle' && !vehicleIds.has(uiAction.id)) {
+    return buildFallbackHighlightAction(uiState.active_filters)
+  }
+
+  if (uiAction.type === 'update_vehicle_filters') {
+    const repairedFilterAction = repairFilterAction(uiAction, uiState)
+    if (repairedFilterAction) {
+      return repairedFilterAction
+    }
   }
 
   if (uiAction.type === 'compare_vehicles' && uiState.visible_components.includes('ModalHost')) {

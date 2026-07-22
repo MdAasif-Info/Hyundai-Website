@@ -1,9 +1,16 @@
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Pool } from 'pg'
+import { neonConfig, Pool, type PoolClient } from '@neondatabase/serverless'
+import * as ws from 'ws'
+// Use WebSocket transport so queries tunnel over port 443 (HTTPS) instead of
+// the native Postgres port 5432, which is commonly blocked by corporate firewalls.
+neonConfig.webSocketConstructor = ws.WebSocket
 import { vehicles, type Vehicle } from '../src/data/hyundaiData.ts'
 import type { FilterState } from '../shared/agent.js'
+import type { SessionEvent } from '../shared/sessionEvents.js'
+import { filterLocalVehicles as filterCatalogVehicles } from './agent/catalog.js'
 import { getConfig } from './config.js'
 import { createEmbedding, vectorLiteral } from './embeddings.js'
 
@@ -39,11 +46,168 @@ type SqlQueryParts = {
   values: Array<string | number | string[]>
 }
 
+export type ConversationIdentity = { userId: string } | { guestSessionId: string }
+
+export type ConversationRecord = {
+  id: string
+  identityType: 'guest' | 'user'
+  userId: string | null
+  guestSessionId: string | null
+  createdAt: string
+  updatedAt: string
+  lastActiveAt: string
+}
+
+export type ConversationMessageRecord = {
+  id: string
+  conversationId: string
+  sender: 'user' | 'assistant'
+  content: string
+  createdAt: string
+}
+
+export type InteractionEventRecord = {
+  id: string
+  conversationId: string
+  eventType: string
+  payload: Record<string, unknown>
+  createdAt: string
+}
+
+export type ConversationStateRecord = {
+  conversationId: string
+  uiState: Record<string, unknown>
+  lastActions: object[]
+  lastUiAction: object | null
+  updatedAt: string
+}
+
+export type UserRecord = {
+  id: string
+  name: string | null
+  email: string
+  passwordHash: string
+  createdAt: string
+  updatedAt: string
+  lastActiveAt: string
+}
+
+export type AuthSessionRecord = {
+  id: string
+  userId: string
+  sessionFamilyId: string
+  refreshTokenHash: string
+  refreshExpiresAt: string
+  replacedAt: string | null
+  replacedBySessionId: string | null
+  revokedAt: string | null
+  revokeReason: string | null
+  createdAt: string
+  lastSeenAt: string
+}
+
+type ConversationRow = {
+  id: string
+  identity_type: 'guest' | 'user'
+  user_id: string | null
+  guest_session_id: string | null
+  created_at: string
+  updated_at: string
+  last_active_at: string
+}
+
+type ConversationMessageRow = {
+  id: string
+  conversation_id: string
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}
+
+type InteractionEventRow = {
+  id: string
+  conversation_id: string
+  ui_action: {
+    event_type?: string
+    payload?: Record<string, unknown>
+  } | null
+  created_at: string
+}
+
+type ConversationStateRow = {
+  conversation_id: string
+  ui_state: Record<string, unknown>
+  last_actions: object[]
+  last_ui_action: object | null
+  updated_at: string
+}
+
+type UserRow = {
+  id: string
+  name: string | null
+  email: string
+  password_hash: string
+  created_at: string
+  updated_at: string
+  last_active_at: string
+}
+
+type AuthSessionRow = {
+  id: string
+  user_id: string
+  session_family_id: string
+  refresh_token_hash: string
+  refresh_expires_at: string
+  replaced_at: string | null
+  replaced_by_session_id: string | null
+  revoked_at: string | null
+  revoke_reason: string | null
+  created_at: string
+  last_seen_at: string
+}
+
+type Queryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>
+
 const config = getConfig()
-const pool = new Pool({ connectionString: config.databaseUrl })
+const pool = new Pool({
+  connectionString: config.databaseUrl,
+  max: 5,
+  idleTimeoutMillis: 20_000,
+  connectionTimeoutMillis: 30_000,
+})
+
+// Discard connections that are killed server-side (e.g. Neon idle-timeout) so
+// the pool recreates them on the next request rather than serving a dead socket.
+pool.on('error', (err: Error, _client: PoolClient) => {
+  console.warn(JSON.stringify({ timestamp: new Date().toISOString(), scope: 'pool.error', message: err.message }))
+})
+let schemaReadyPromise: Promise<void> | null = null
+
+const readErrorName = (error: unknown) => (error instanceof Error ? error.name : 'UnknownError')
+const readErrorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const logDbWarning = (scope: string, error: unknown) => {
+  console.warn(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      scope,
+      errorType: readErrorName(error),
+      message: readErrorMessage(error),
+    }),
+  )
+}
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url))
 const schemaPath = resolve(currentDirectory, './sql/schema.sql')
+const conversationSelectColumns = `
+  id,
+  identity_type,
+  user_id,
+  guest_session_id,
+  created_at,
+  updated_at,
+  last_active_at
+`
 
 const buildSearchDocument = (vehicle: Vehicle) =>
   [
@@ -58,6 +222,8 @@ const buildSearchDocument = (vehicle: Vehicle) =>
     .join(' ')
 
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ')
+
+const buildFeatureSearchNeedle = (value: string) => `%${normalize(value).replace(/\s+/g, '%')}%`
 
 const tokenize = (value: string) =>
   normalize(value)
@@ -112,26 +278,7 @@ const localSearchVehicles = (query: string, limit = 4): SearchResult[] => {
 }
 
 const localFilterVehicles = (filters: FilterState, limit = 24): SearchResult[] =>
-  vehicles
-    .filter((vehicle) => {
-      if (filters.body_style && !vehicle.collections.includes(filters.body_style as (typeof vehicle.collections)[number])) {
-        return false
-      }
-
-      if (filters.fuel && !vehicle.powertrain.toLowerCase().includes(filters.fuel.toLowerCase())) {
-        return false
-      }
-
-      if (filters.price_max !== undefined && vehicle.msrp > filters.price_max) {
-        return false
-      }
-
-      if (filters.ids && filters.ids.length > 0 && !filters.ids.includes(vehicle.id)) {
-        return false
-      }
-
-      return true
-    })
+  filterCatalogVehicles(filters)
     .sort((left, right) => left.msrp - right.msrp || left.model.localeCompare(right.model))
     .slice(0, limit)
     .map((vehicle) => ({
@@ -178,14 +325,713 @@ const toVehicle = (row: VehicleRow): SearchResult => {
   }
 }
 
+const mapConversation = (row: ConversationRow): ConversationRecord => ({
+  id: row.id,
+  identityType: row.identity_type,
+  userId: row.user_id,
+  guestSessionId: row.guest_session_id,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  lastActiveAt: row.last_active_at,
+})
+
+const mapConversationMessage = (row: ConversationMessageRow): ConversationMessageRecord => ({
+  id: row.id,
+  conversationId: row.conversation_id,
+  sender: row.role,
+  content: row.content,
+  createdAt: row.created_at,
+})
+
+const mapInteractionEvent = (row: InteractionEventRow): InteractionEventRecord => ({
+  id: row.id,
+  conversationId: row.conversation_id,
+  eventType: row.ui_action?.event_type ?? 'unknown',
+  payload: row.ui_action?.payload ?? {},
+  createdAt: row.created_at,
+})
+
+const mapConversationState = (row: ConversationStateRow): ConversationStateRecord => ({
+  conversationId: row.conversation_id,
+  uiState: row.ui_state,
+  lastActions: row.last_actions,
+  lastUiAction: row.last_ui_action,
+  updatedAt: row.updated_at,
+})
+
+const mapUser = (row: UserRow): UserRecord => ({
+  id: row.id,
+  name: row.name,
+  email: row.email,
+  passwordHash: row.password_hash,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  lastActiveAt: row.last_active_at,
+})
+
+const mapAuthSession = (row: AuthSessionRow): AuthSessionRecord => ({
+  id: row.id,
+  userId: row.user_id,
+  sessionFamilyId: row.session_family_id,
+  refreshTokenHash: row.refresh_token_hash,
+  refreshExpiresAt: row.refresh_expires_at,
+  replacedAt: row.replaced_at,
+  replacedBySessionId: row.replaced_by_session_id,
+  revokedAt: row.revoked_at,
+  revokeReason: row.revoke_reason,
+  createdAt: row.created_at,
+  lastSeenAt: row.last_seen_at,
+})
+
+const isMoreRecentState = (candidate: ConversationStateRow, current: ConversationStateRow | undefined) => {
+  if (!current) {
+    return true
+  }
+
+  return Date.parse(candidate.updated_at) > Date.parse(current.updated_at)
+}
+
+const touchConversation = async (queryable: Queryable, conversationId: string) => {
+  await queryable.query(
+    `
+      update conversations
+      set updated_at = now(),
+          last_active_at = now()
+      where id = $1
+    `,
+    [conversationId],
+  )
+}
+
+const withTransaction = async <T>(work: (client: PoolClient) => Promise<T>) => {
+  const client = await pool.connect()
+
+  try {
+    await client.query('begin')
+    const result = await work(client)
+    await client.query('commit')
+    return result
+  } catch (error) {
+    try {
+      await client.query('rollback')
+    } catch (rollbackError) {
+      console.error(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          scope: 'storage.withTransaction.rollback',
+          originalErrorType: readErrorName(error),
+          originalMessage: readErrorMessage(error),
+          rollbackErrorType: readErrorName(rollbackError),
+          rollbackMessage: readErrorMessage(rollbackError),
+        }),
+      )
+    }
+
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+const upsertGuestSession = async (queryable: Queryable, guestSessionId: string, upgradedToUserId?: string) => {
+  await queryable.query(
+    `
+      insert into guest_sessions (id, upgraded_to_user_id, last_active_at)
+      values ($1, $2, now())
+      on conflict (id) do update
+      set upgraded_to_user_id = coalesce(excluded.upgraded_to_user_id, guest_sessions.upgraded_to_user_id),
+          last_active_at = now()
+    `,
+    [guestSessionId, upgradedToUserId ?? null],
+  )
+}
+
+const upsertUserConversation = async (queryable: Queryable, userId: string) => {
+  const result = await queryable.query<ConversationRow>(
+    `
+      insert into conversations (id, identity_type, user_id)
+      values ($1, 'user', $2)
+      on conflict (user_id) where user_id is not null
+      do update set updated_at = now(), last_active_at = now()
+      returning ${conversationSelectColumns}
+    `,
+    [randomUUID(), userId],
+  )
+
+  return mapConversation(result.rows[0])
+}
+
+const upsertGuestConversation = async (queryable: Queryable, guestSessionId: string) => {
+  const result = await queryable.query<ConversationRow>(
+    `
+      insert into conversations (id, identity_type, guest_session_id)
+      values ($1, 'guest', $2)
+      on conflict (guest_session_id) where guest_session_id is not null
+      do update set updated_at = now(), last_active_at = now()
+      returning ${conversationSelectColumns}
+    `,
+    [randomUUID(), guestSessionId],
+  )
+
+  return mapConversation(result.rows[0])
+}
+
 export const closePool = async () => {
+  schemaReadyPromise = null
   await pool.end()
 }
 
-export const ensureSchema = async () => {
+const runEnsureSchema = async () => {
   const schemaSql = await readFile(schemaPath, 'utf8')
   const sql = schemaSql.replaceAll('__EMBEDDING_DIMENSIONS__', String(config.embeddingDimensions))
   await pool.query(sql)
+}
+
+export const ensureSchema = async () => {
+  if (!schemaReadyPromise) {
+    schemaReadyPromise = runEnsureSchema().catch((error) => {
+      logDbWarning('storage.ensureSchema', error)
+      schemaReadyPromise = null
+      throw error
+    })
+  }
+
+  await schemaReadyPromise
+}
+
+export const getOrCreateConversation = async (identity: ConversationIdentity) => {
+  try {
+    await ensureSchema()
+
+    if ('guestSessionId' in identity) {
+      await upsertGuestSession(pool, identity.guestSessionId)
+      return upsertGuestConversation(pool, identity.guestSessionId)
+    }
+
+    return upsertUserConversation(pool, identity.userId)
+  } catch (error) {
+    logDbWarning('storage.getOrCreateConversation', error)
+    throw error
+  }
+}
+
+export const createUser = async ({
+  name,
+  email,
+  passwordHash,
+}: {
+  name: string
+  email: string
+  passwordHash: string
+}) => {
+  await ensureSchema()
+
+  const result = await pool.query<UserRow>(
+    `
+      insert into users (id, name, email, password_hash)
+      values ($1, $2, $3, $4)
+      returning id, name, email, password_hash, created_at, updated_at, last_active_at
+    `,
+    [randomUUID(), name, email, passwordHash],
+  )
+
+  return mapUser(result.rows[0])
+}
+
+export const findUserByEmail = async (email: string) => {
+  await ensureSchema()
+
+  const result = await pool.query<UserRow>(
+    `
+      select id, name, email, password_hash, created_at, updated_at, last_active_at
+      from users
+      where lower(email) = lower($1)
+      limit 1
+    `,
+    [email],
+  )
+
+  const row = result.rows[0]
+  return row ? mapUser(row) : null
+}
+
+export const findUserById = async (id: string) => {
+  await ensureSchema()
+
+  const result = await pool.query<UserRow>(
+    `
+      select id, name, email, password_hash, created_at, updated_at, last_active_at
+      from users
+      where id = $1
+      limit 1
+    `,
+    [id],
+  )
+
+  const row = result.rows[0]
+  return row ? mapUser(row) : null
+}
+
+export const createAuthSession = async ({
+  userId,
+  sessionFamilyId,
+  refreshTokenHash,
+  refreshExpiresAt,
+}: {
+  userId: string
+  sessionFamilyId: string
+  refreshTokenHash: string
+  refreshExpiresAt: Date
+}) => {
+  await ensureSchema()
+
+  const result = await pool.query<AuthSessionRow>(
+    `
+      insert into auth_sessions (
+        id,
+        user_id,
+        session_family_id,
+        refresh_token_hash,
+        refresh_expires_at
+      )
+      values ($1, $2, $3, $4, $5)
+      returning
+        id,
+        user_id,
+        session_family_id,
+        refresh_token_hash,
+        refresh_expires_at,
+        replaced_at,
+        replaced_by_session_id,
+        revoked_at,
+        revoke_reason,
+        created_at,
+        last_seen_at
+    `,
+    [randomUUID(), userId, sessionFamilyId, refreshTokenHash, refreshExpiresAt],
+  )
+
+  return mapAuthSession(result.rows[0])
+}
+
+export const getAuthSessionByRefreshTokenHash = async (refreshTokenHash: string) => {
+  await ensureSchema()
+
+  const result = await pool.query<AuthSessionRow>(
+    `
+      select
+        id,
+        user_id,
+        session_family_id,
+        refresh_token_hash,
+        refresh_expires_at,
+        replaced_at,
+        replaced_by_session_id,
+        revoked_at,
+        revoke_reason,
+        created_at,
+        last_seen_at
+      from auth_sessions
+      where refresh_token_hash = $1
+      limit 1
+    `,
+    [refreshTokenHash],
+  )
+
+  const row = result.rows[0]
+  return row ? mapAuthSession(row) : null
+}
+
+export const revokeAuthSessionFamily = async (sessionFamilyId: string, revokeReason: string) => {
+  await ensureSchema()
+
+  await pool.query(
+    `
+      update auth_sessions
+      set revoked_at = now(),
+          revoke_reason = $2
+      where session_family_id = $1
+        and revoked_at is null
+    `,
+    [sessionFamilyId, revokeReason],
+  )
+}
+
+export const revokeAuthSessionByRefreshTokenHash = async (refreshTokenHash: string, revokeReason: string) => {
+  await ensureSchema()
+
+  const result = await pool.query(
+    `
+      update auth_sessions
+      set revoked_at = now(),
+          revoke_reason = $2,
+          last_seen_at = now()
+      where refresh_token_hash = $1
+        and revoked_at is null
+    `,
+    [refreshTokenHash, revokeReason],
+  )
+
+  return (result.rowCount ?? 0) > 0
+}
+
+export const rotateAuthSession = async (
+  sessionId: string,
+  newRefreshTokenHash: string,
+  newRefreshExpiresAt: Date,
+) => {
+  await ensureSchema()
+
+  return withTransaction(async (client) => {
+    const currentSessionResult = await client.query<AuthSessionRow>(
+      `
+        select
+          id,
+          user_id,
+          session_family_id,
+          refresh_token_hash,
+          refresh_expires_at,
+          replaced_at,
+          replaced_by_session_id,
+          revoked_at,
+          revoke_reason,
+          created_at,
+          last_seen_at
+        from auth_sessions
+        where id = $1
+        for update
+      `,
+      [sessionId],
+    )
+    const currentSession = currentSessionResult.rows[0]
+
+    if (!currentSession) {
+      return null
+    }
+
+    const nextSessionId = randomUUID()
+    const rotatedSessionResult = await client.query<AuthSessionRow>(
+      `
+        insert into auth_sessions (
+          id,
+          user_id,
+          session_family_id,
+          refresh_token_hash,
+          refresh_expires_at
+        )
+        values ($1, $2, $3, $4, $5)
+        returning
+          id,
+          user_id,
+          session_family_id,
+          refresh_token_hash,
+          refresh_expires_at,
+          replaced_at,
+          replaced_by_session_id,
+          revoked_at,
+          revoke_reason,
+          created_at,
+          last_seen_at
+      `,
+      [
+        nextSessionId,
+        currentSession.user_id,
+        currentSession.session_family_id,
+        newRefreshTokenHash,
+        newRefreshExpiresAt,
+      ],
+    )
+
+    await client.query(
+      `
+        update auth_sessions
+        set revoked_at = now(),
+            revoke_reason = coalesce(revoke_reason, 'rotated'),
+            replaced_at = now(),
+            replaced_by_session_id = $2,
+            last_seen_at = now()
+        where id = $1
+      `,
+      [sessionId, nextSessionId],
+    )
+
+    return mapAuthSession(rotatedSessionResult.rows[0])
+  })
+}
+
+export const getConversationMessages = async (conversationId: string, limit = 100) => {
+  await ensureSchema()
+
+  const result = await pool.query<ConversationMessageRow>(
+    `
+      select id, conversation_id, role, content, created_at
+      from (
+        select id, conversation_id, role, content, created_at
+        from conversation_messages
+        where conversation_id = $1
+        order by created_at desc
+        limit $2
+      ) recent_messages
+      order by created_at asc
+    `,
+    [conversationId, limit],
+  )
+
+  return result.rows.map((row) => mapConversationMessage(row))
+}
+
+export const appendMessage = async (
+  conversationId: string,
+  sender: 'user' | 'assistant',
+  content: string,
+) => {
+  await ensureSchema()
+
+  const result = await pool.query<ConversationMessageRow>(
+    `
+      insert into conversation_messages (id, conversation_id, role, content)
+      values ($1, $2, $3, $4)
+      returning id, conversation_id, role, content, created_at
+    `,
+    [randomUUID(), conversationId, sender, content],
+  )
+
+  await touchConversation(pool, conversationId)
+
+  return mapConversationMessage(result.rows[0])
+}
+
+export const recordInteractionEvent = async (
+  conversationId: string,
+  eventType: string,
+  payload: Record<string, unknown>,
+) => {
+  await ensureSchema()
+
+  const result = await pool.query<InteractionEventRow>(
+    `
+      insert into ui_interaction_events (id, conversation_id, ui_action, input_source)
+      values ($1, $2, $3::jsonb, null)
+      returning id, conversation_id, ui_action, created_at
+    `,
+    [randomUUID(), conversationId, JSON.stringify({ event_type: eventType, payload })],
+  )
+
+  await touchConversation(pool, conversationId)
+
+  return mapInteractionEvent(result.rows[0])
+}
+
+export const upsertConversationState = async (
+  conversationId: string,
+  uiState: Record<string, unknown>,
+  lastActions: object[],
+) => {
+  await ensureSchema()
+
+  const lastUiAction = lastActions.at(-1) ?? null
+  const result = await pool.query<ConversationStateRow>(
+    `
+      insert into conversation_state (conversation_id, ui_state, last_actions, last_ui_action, updated_at)
+      values ($1, $2::jsonb, $3::jsonb, $4::jsonb, now())
+      on conflict (conversation_id) do update
+      set ui_state = excluded.ui_state,
+          last_actions = excluded.last_actions,
+          last_ui_action = excluded.last_ui_action,
+          updated_at = now()
+      returning conversation_id, ui_state, last_actions, last_ui_action, updated_at
+    `,
+    [conversationId, JSON.stringify(uiState), JSON.stringify(lastActions), JSON.stringify(lastUiAction)],
+  )
+
+  await touchConversation(pool, conversationId)
+
+  return mapConversationState(result.rows[0])
+}
+
+export const getConversationState = async (conversationId: string) => {
+  await ensureSchema()
+
+  const result = await pool.query<ConversationStateRow>(
+    `
+      select conversation_id, ui_state, last_actions, last_ui_action, updated_at
+      from conversation_state
+      where conversation_id = $1
+    `,
+    [conversationId],
+  )
+
+  const row = result.rows[0]
+  return row ? mapConversationState(row) : null
+}
+
+export const getLatestInteractionEvent = async (conversationId: string, eventTypes: string[]) => {
+  await ensureSchema()
+
+  const result = await pool.query<InteractionEventRow>(
+    `
+      select id, conversation_id, ui_action, created_at
+      from ui_interaction_events
+      where conversation_id = $1
+        and ui_action->>'event_type' = any($2::text[])
+      order by created_at desc
+      limit 1
+    `,
+    [conversationId, eventTypes],
+  )
+
+  const row = result.rows[0]
+  return row ? mapInteractionEvent(row) : null
+}
+
+export const reparentGuestConversation = async (guestSessionId: string, userId: string) => {
+  await ensureSchema()
+
+  return withTransaction(async (client) => {
+    await upsertGuestSession(client, guestSessionId, userId)
+
+    const guestConversationResult = await client.query<ConversationRow>(
+      `
+        select ${conversationSelectColumns}
+        from conversations
+        where guest_session_id = $1
+        for update
+      `,
+      [guestSessionId],
+    )
+    const existingUserConversationResult = await client.query<ConversationRow>(
+      `
+        select ${conversationSelectColumns}
+        from conversations
+        where user_id = $1
+        for update
+      `,
+      [userId],
+    )
+
+    const guestConversation = guestConversationResult.rows[0]
+    const existingUserConversation = existingUserConversationResult.rows[0]
+
+    if (!guestConversation) {
+      return existingUserConversation ? mapConversation(existingUserConversation) : upsertUserConversation(client, userId)
+    }
+
+    if (existingUserConversation && existingUserConversation.id !== guestConversation.id) {
+      await client.query(
+        `
+          update conversation_messages
+          set conversation_id = $1
+          where conversation_id = $2
+        `,
+        [existingUserConversation.id, guestConversation.id],
+      )
+      await client.query(
+        `
+          update ui_interaction_events
+          set conversation_id = $1
+          where conversation_id = $2
+        `,
+        [existingUserConversation.id, guestConversation.id],
+      )
+
+      const guestStateResult = await client.query<ConversationStateRow>(
+        `
+          select conversation_id, ui_state, last_actions, last_ui_action, updated_at
+          from conversation_state
+          where conversation_id = $1
+        `,
+        [guestConversation.id],
+      )
+      const guestState = guestStateResult.rows[0]
+
+      const userStateResult = await client.query<ConversationStateRow>(
+        `
+          select conversation_id, ui_state, last_actions, last_ui_action, updated_at
+          from conversation_state
+          where conversation_id = $1
+        `,
+        [existingUserConversation.id],
+      )
+      const userState = userStateResult.rows[0]
+
+      if (guestState && isMoreRecentState(guestState, userState)) {
+        await client.query(
+          `
+            insert into conversation_state (conversation_id, ui_state, last_actions, last_ui_action, updated_at)
+            values ($1, $2::jsonb, $3::jsonb, $4::jsonb, now())
+            on conflict (conversation_id) do update
+            set ui_state = excluded.ui_state,
+                last_actions = excluded.last_actions,
+                last_ui_action = excluded.last_ui_action,
+                updated_at = now()
+          `,
+          [
+            existingUserConversation.id,
+            JSON.stringify(guestState.ui_state),
+            JSON.stringify(guestState.last_actions),
+            JSON.stringify(guestState.last_ui_action),
+          ],
+        )
+      }
+
+      await client.query('delete from conversations where id = $1', [guestConversation.id])
+      await touchConversation(client, existingUserConversation.id)
+
+      const refreshedUserConversation = await client.query<ConversationRow>(
+        `
+          select ${conversationSelectColumns}
+          from conversations
+          where id = $1
+        `,
+        [existingUserConversation.id],
+      )
+
+      return mapConversation(refreshedUserConversation.rows[0])
+    }
+
+    const upgradedConversation = await client.query<ConversationRow>(
+      `
+        update conversations
+        set identity_type = 'user',
+            user_id = $2,
+            guest_session_id = null,
+            updated_at = now(),
+            last_active_at = now()
+        where id = $1
+        returning ${conversationSelectColumns}
+      `,
+      [guestConversation.id, userId],
+    )
+
+    return mapConversation(upgradedConversation.rows[0])
+  })
+}
+
+export const saveGuestSessionEvents = async (
+  guestSessionId: string,
+  events: SessionEvent[],
+): Promise<void> => {
+  await ensureSchema()
+  await pool.query(
+    `
+      update guest_sessions
+      set session_events = $2::jsonb,
+          last_active_at = now()
+      where id = $1
+    `,
+    [guestSessionId, JSON.stringify(events)],
+  )
+}
+
+export const getGuestSessionEvents = async (
+  guestSessionId: string,
+): Promise<SessionEvent[] | null> => {
+  await ensureSchema()
+  const result = await pool.query<{ session_events: SessionEvent[] | null }>(
+    `select session_events from guest_sessions where id = $1`,
+    [guestSessionId],
+  )
+  return result.rows[0]?.session_events ?? null
 }
 
 export const ingestVehicleCatalog = async () => {
@@ -362,6 +1208,10 @@ export const searchVehicles = async (query: string, limit = 4) => {
 }
 
 export const searchVehiclesSql = async (filters: FilterState, limit = 24) => {
+  if (filters.feature_query) {
+    return localFilterVehicles(filters, limit)
+  }
+
   try {
     await ensureSchema()
 
@@ -397,6 +1247,15 @@ export const buildSearchVehiclesSqlQuery = (filters: FilterState, limit = 24): S
   if (filters.ids && filters.ids.length > 0) {
     parameters.push(filters.ids)
     whereClauses.push(`id = any($${parameters.length}::text[])`)
+  }
+
+  if (filters.feature_query) {
+    parameters.push(buildFeatureSearchNeedle(filters.feature_query))
+    whereClauses.push(`exists (
+      select 1
+      from jsonb_array_elements(coalesce(safety_features, '[]'::jsonb)) as feature
+      where lower(regexp_replace(coalesce(feature->>'slug', '') || ' ' || coalesce(feature->>'name', '') || ' ' || coalesce(feature->>'description', ''), '[^a-z0-9\\s-]', ' ', 'g')) like $${parameters.length}
+    )`)
   }
 
   parameters.push(limit)

@@ -1,5 +1,5 @@
-import type { Vehicle } from '../data/hyundaiData'
-import type { UIAction, UIState } from '../../shared/agent'
+import type { Vehicle } from '../data/hyundaiData.js'
+import type { UIAction, UIState } from '../../shared/agent.js'
 
 export const HOME_ROUTE = '/us/en'
 

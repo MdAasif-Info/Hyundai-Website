@@ -1,5 +1,13 @@
 import { vehicles, type Vehicle, type VehicleCategory } from '../../src/data/hyundaiData.ts'
 import type { FilterState } from '../../shared/agent.js'
+import { detectVehicleSpecKeys } from '../../src/lib/vehicleSpecs.js'
+
+type SafetyFeature = NonNullable<Vehicle['safetyFeatures']>[number]
+
+type ResolvedSafetyFeatureQuery = {
+  key: 'blind-spot-view-monitor' | 'fca-ped' | 'fca-jt' | 'fca'
+  responseName: string
+}
 
 const categoryRoutes: Record<VehicleCategory, string> = {
   SUVs: '/us/en/suvs',
@@ -47,17 +55,241 @@ export const filterLocalVehicles = (filters: FilterState) =>
       return false
     }
 
+    if (filters.feature_query) {
+      const resolvedFeatureQuery = resolveSafetyFeatureQuery(filters.feature_query)
+      const featureNeedle = normalizeFeatureText(filters.feature_query)
+      const hasMatchingFeature = (vehicle.safetyFeatures ?? []).some((feature) =>
+        resolvedFeatureQuery
+          ? matchesResolvedSafetyFeatureQuery(feature, resolvedFeatureQuery)
+          : [feature.slug, feature.name, feature.description].some((field) => normalizeFeatureText(field).includes(featureNeedle)),
+      )
+
+      if (!hasMatchingFeature) {
+        return false
+      }
+    }
+
     return true
   })
 
 const normalizeForMatching = (value: string) =>
   value
     .toLowerCase()
+    .replace(/(\d)([a-z])/g, '$1 $2')
+    .replace(/([a-z])(\d)/g, '$1 $2')
     .replace(/plugin/g, 'plug in')
     .replace(/plug-in/g, 'plug in')
     .replace(/[&/()-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+
+const normalizeFeatureText = (value: string) =>
+  normalizeForMatching(value)
+    .replace(/\bblindspot\b/g, 'blind spot')
+    .replace(/\bmoniter\b/g, 'monitor')
+    .replace(/\bviewmoniter\b/g, 'view monitor')
+
+const classifyForwardCollisionFamily = (feature: SafetyFeature) => {
+  const normalizedName = normalizeFeatureText(feature.name)
+
+  if (!normalizedName.includes('forward collision avoidance assist')) {
+    return null
+  }
+
+  if (normalizedName.includes('direct oncoming')) {
+    return 'fca-ped' as const
+  }
+
+  if (normalizedName.includes('junction turning') || normalizedName.includes('cyclist') || normalizedName.includes('fca jt')) {
+    return 'fca-jt' as const
+  }
+
+  if (normalizedName.includes('pedestrian detection') || normalizedName.includes('fca ped')) {
+    return 'fca-ped' as const
+  }
+
+  return 'fca' as const
+}
+
+const resolveSafetyFeatureQuery = (query: string): ResolvedSafetyFeatureQuery | null => {
+  const normalizedQuery = normalizeFeatureText(query)
+
+  if (normalizedQuery.includes('blind spot view monitor') || normalizedQuery.includes('bvm')) {
+    return {
+      key: 'blind-spot-view-monitor',
+      responseName: 'Blind-Spot View Monitor (BVM)',
+    }
+  }
+
+  if (
+    normalizedQuery.includes('forward collision avoidance assist') ||
+    normalizedQuery.includes('fca ped') ||
+    normalizedQuery.includes('fca jt') ||
+    normalizedQuery.includes('pedestrian detection')
+  ) {
+    if (normalizedQuery.includes('fca ped') || normalizedQuery.includes('pedestrian detection')) {
+      return {
+        key: 'fca-ped',
+        responseName: 'Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)',
+      }
+    }
+
+    if (normalizedQuery.includes('fca jt') || normalizedQuery.includes('junction turning') || normalizedQuery.includes('cyclist')) {
+      return {
+        key: 'fca-jt',
+        responseName: 'Forward Collision-Avoidance Assist with Pedestrian, Cyclist, and Junction Turning Detection (FCA-JT)',
+      }
+    }
+
+    return {
+      key: 'fca',
+      responseName: 'Forward Collision-Avoidance Assist (FCA)',
+    }
+  }
+
+  return null
+}
+
+const matchesResolvedSafetyFeatureQuery = (
+  feature: SafetyFeature,
+  resolvedFeatureQuery: ResolvedSafetyFeatureQuery,
+) => {
+  if (resolvedFeatureQuery.key === 'blind-spot-view-monitor') {
+    const normalizedName = normalizeFeatureText(feature.name)
+    const normalizedSlug = normalizeFeatureText(feature.slug)
+    return normalizedName.includes('blind spot view monitor') || normalizedSlug.includes('blind spot view monitor')
+  }
+
+  const forwardCollisionFamily = classifyForwardCollisionFamily(feature)
+  if (!forwardCollisionFamily) {
+    return false
+  }
+
+  if (resolvedFeatureQuery.key === 'fca') {
+    return true
+  }
+
+  if (resolvedFeatureQuery.key === 'fca-jt') {
+    return forwardCollisionFamily === 'fca-jt'
+  }
+
+  if (resolvedFeatureQuery.key === 'fca-ped') {
+    return forwardCollisionFamily === 'fca-ped'
+  }
+
+  return false
+}
+
+const featureStopWords = new Set([
+  'a',
+  'an',
+  'and',
+  'are',
+  'available',
+  'can',
+  'car',
+  'cars',
+  'do',
+  'does',
+  'feature',
+  'features',
+  'have',
+  'has',
+  'hyundai',
+  'is',
+  'list',
+  'model',
+  'models',
+  'provide',
+  'show',
+  'smart',
+  'smartsense',
+  'sense',
+  'tell',
+  'that',
+  'the',
+  'what',
+  'which',
+  'with',
+  'you',
+])
+
+const tokenizeFeatureText = (value: string) =>
+  normalizeFeatureText(value)
+    .split(' ')
+    .filter(Boolean)
+    .filter((token) => !featureStopWords.has(token))
+
+const extractFeatureAcronym = (value: string) => {
+  const match = /\(([A-Z0-9-]+)\)/.exec(value)
+  return match ? match[1].toLowerCase() : ''
+}
+
+const buildSafetyFeatureEntries = () => {
+  const entries = new Map<string, { canonicalName: string; aliases: string[] }>()
+
+  for (const vehicle of vehicles) {
+    for (const feature of vehicle.safetyFeatures ?? []) {
+      const key = feature.slug || normalizeFeatureText(feature.name)
+      const baseName = feature.name.replace(/\s*\([A-Z0-9-]+\)\s*$/, '').trim()
+      const slugAlias = feature.slug.replace(/-/g, ' ')
+      const acronym = extractFeatureAcronym(feature.name)
+      const aliases = [feature.name, baseName, slugAlias, acronym].filter(Boolean)
+      const existing = entries.get(key)
+
+      if (existing) {
+        existing.aliases.push(...aliases)
+      } else {
+        entries.set(key, { canonicalName: feature.name, aliases })
+      }
+    }
+  }
+
+  return [...entries.values()].map((entry) => ({
+    canonicalName: entry.canonicalName,
+    aliases: [...new Set(entry.aliases.map((alias) => normalizeFeatureText(alias)).filter(Boolean))],
+  }))
+}
+
+const safetyFeatureEntries = buildSafetyFeatureEntries()
+
+export const detectSafetyFeatureQuery = (prompt: string) => {
+  const resolvedFeatureQuery = resolveSafetyFeatureQuery(prompt)
+  if (resolvedFeatureQuery) {
+    return resolvedFeatureQuery.responseName
+  }
+
+  const normalizedPrompt = normalizeFeatureText(prompt)
+  const promptTokens = new Set(tokenizeFeatureText(prompt))
+  let bestMatch: { canonicalName: string; score: number } | null = null
+
+  for (const entry of safetyFeatureEntries) {
+    for (const alias of entry.aliases) {
+      if (!alias) {
+        continue
+      }
+
+      const aliasTokens = tokenizeFeatureText(alias)
+      if (aliasTokens.length === 0) {
+        continue
+      }
+
+      const fullAliasMatch = normalizedPrompt.includes(alias)
+      const overlap = aliasTokens.filter((token) => promptTokens.has(token)).length
+      const requiredOverlap = Math.min(aliasTokens.length, 2)
+      if (!fullAliasMatch && overlap < requiredOverlap) {
+        continue
+      }
+
+      const score = (fullAliasMatch ? 100 : 0) + overlap * 10 + aliasTokens.length
+      if (!bestMatch || score > bestMatch.score) {
+        bestMatch = { canonicalName: entry.canonicalName, score }
+      }
+    }
+  }
+
+  return bestMatch && bestMatch.score >= 20 ? bestMatch.canonicalName : null
+}
 
 const familyAliasForModel = (model: string) =>
   normalizeForMatching(model)
@@ -146,6 +378,10 @@ export const detectCategory = (prompt: string): VehicleCategory | undefined => {
     return 'Sedans'
   }
   if (normalized.includes('performance')) {
+    if (isVehicleSpecPrompt(prompt)) {
+      return undefined
+    }
+
     return 'Performance'
   }
   if (normalized.includes('future')) {
@@ -156,6 +392,8 @@ export const detectCategory = (prompt: string): VehicleCategory | undefined => {
   }
   return undefined
 }
+
+export const isVehicleSpecPrompt = (prompt: string) => detectVehicleSpecKeys(prompt).length > 0
 
 export const detectFuel = (prompt: string): FilterState['fuel'] | undefined => {
   const normalized = prompt.toLowerCase()

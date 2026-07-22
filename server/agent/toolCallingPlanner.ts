@@ -1,5 +1,6 @@
 import { vehicles } from '../../src/data/hyundaiData.ts'
-import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction } from '../../shared/agent.js'
+import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction, UIState } from '../../shared/agent.js'
+import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import { getConfig } from '../config.js'
 import { estimateModelCostUsd } from '../config/modelPricing.js'
 import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
@@ -10,12 +11,18 @@ import { getPlannerToolSchemas } from '../planner/toolSchemas.js'
 import { buildPlannerSystemPrompt } from '../prompts/plannerPrompt.js'
 import { rerankCandidateIds } from '../retrieval/candidateReranker.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
+import { initialUiState } from '../../src/lib/uiState.js'
 import {
   analyzeExactVehiclePrompt,
   buildConstrainedVehicleResponse,
   buildVehicleDetailResponse,
+  buildVehicleOverviewResponse,
+  buildVehicleSpecResponse,
+  isVehicleOverviewPrompt,
+  resolveVehicleSpecQuestion,
   resolveComparisonVehicleMatches,
 } from './deterministicPromptIntents.js'
+import { detectCategory, detectFuel, detectPriceMax, detectSafetyFeatureQuery, isSubjectivePrompt } from './catalog.js'
 
 type PlannerToolCallName = ToolName | 'submit_final_answer'
 type PlannerUiActionToolName = UIAction['type']
@@ -60,7 +67,7 @@ type FinalAnswer = {
 }
 
 type ToolExecutionContext = {
-  request: AgentTurnRequest
+  request: NormalizedAgentTurnRequest
   toolsCalled: string[]
   retrieval: AgentTurnResponse['retrieval']
   proposedAction: UIAction | null
@@ -69,8 +76,18 @@ type ToolExecutionContext = {
   toolMemory: ToolMemory | null
 }
 
+type NormalizedAgentTurnRequest = AgentTurnRequest & { ui_state: UIState; conversation_id: string }
+
+const FALLBACK_CONVERSATION_ID = 'ephemeral-conversation'
+const resolveConversationId = (request: AgentTurnRequest) => request.conversation_id ?? FALLBACK_CONVERSATION_ID
+const resolveUiState = (request: AgentTurnRequest): UIState => request.ui_state ?? initialUiState
+
 const mergeUiActions = (current: UIAction | null, next: UIAction): UIAction => {
   if (current?.type === 'update_vehicle_filters' && next.type === 'highlight_vehicle') {
+    if (current.filters.ids && !current.filters.ids.includes(next.id)) {
+      return current
+    }
+
     return {
       ...current,
       highlight_vehicle_id: next.id,
@@ -78,6 +95,10 @@ const mergeUiActions = (current: UIAction | null, next: UIAction): UIAction => {
   }
 
   if (current?.type === 'highlight_vehicle' && next.type === 'update_vehicle_filters') {
+    if (next.filters.ids && !next.filters.ids.includes(current.id)) {
+      return next
+    }
+
     return {
       ...next,
       highlight_vehicle_id: current.id,
@@ -98,24 +119,28 @@ const buildValidation = (status: AgentTurnResponse['validation']['status'], erro
 
 const buildDeterministicResponse = ({
   prompt,
+  conversationId,
   availableActions,
   componentCapabilities,
   uiState,
   intent,
   uiAction,
   response,
+  highlightedSpecs,
   vehiclesForSuggestions,
   suggestionCategory,
   suggestionFilters,
   retrievalIds,
 }: {
   prompt: string
+  conversationId: string
   availableActions: ToolName[]
   componentCapabilities: ReturnType<typeof getVisibleComponentCapabilities>
-  uiState: AgentTurnRequest['ui_state']
+  uiState: UIState
   intent: AgentIntent
   uiAction: UIAction
   response: string
+  highlightedSpecs?: VehicleSpecKey[]
   vehiclesForSuggestions: typeof vehicles
   suggestionCategory?: string
   suggestionFilters?: PlannerFilterState
@@ -123,9 +148,11 @@ const buildDeterministicResponse = ({
 }): AgentTurnResponse => {
   const result = finalizeAgentTurnResponse(uiState, {
     ok: true,
+    conversation_id: conversationId,
     intent,
     ui_action: uiAction,
     response,
+    highlighted_specs: highlightedSpecs,
     suggestions: buildFollowUpSuggestions({
       category: suggestionCategory,
       filters: suggestionFilters,
@@ -192,10 +219,25 @@ const buildPlannerUpstreamError = (message: string, cause?: unknown) => {
   return error
 }
 
+const readCurrentVehicleSetIds = (request: AgentTurnRequest) => request.ui_state?.active_filters.ids ?? []
+
+const preserveCurrentVehicleSet = (filters: PlannerFilterState, request: AgentTurnRequest): PlannerFilterState => {
+  const currentVehicleSetIds = readCurrentVehicleSetIds(request)
+  if (!isSubjectivePrompt(request.prompt) || currentVehicleSetIds.length === 0 || filters.ids) {
+    return filters
+  }
+
+  return {
+    ...filters,
+    ids: currentVehicleSetIds,
+  }
+}
+
 const hasOwnValues = (filters: PlannerFilterState) =>
   filters.body_style !== undefined ||
   filters.fuel !== undefined ||
   filters.price_max !== undefined ||
+  filters.feature_query !== undefined ||
   (filters.ids !== undefined && filters.ids.length > 0)
 
 const readSearchVehicleFilters = (args: Record<string, unknown>): PlannerFilterState => {
@@ -203,11 +245,13 @@ const readSearchVehicleFilters = (args: Record<string, unknown>): PlannerFilterS
   const fuel = readString(args.fuel)
   const ids = readStringArray(args.ids)
   const priceMax = typeof args.price_max === 'number' ? args.price_max : undefined
+  const featureQuery = readString(args.feature_query)
 
   return {
     ...(bodyStyle ? { body_style: bodyStyle } : {}),
     ...(fuel === 'Gas' || fuel === 'Hybrid' || fuel === 'Electric' ? { fuel } : {}),
     ...(priceMax !== undefined ? { price_max: priceMax } : {}),
+    ...(featureQuery ? { feature_query: featureQuery } : {}),
     ...(ids.length > 0 ? { ids } : {}),
   }
 }
@@ -264,14 +308,21 @@ const executeUiActionProposal = (
   context: ToolExecutionContext,
 ) => {
   const proposedAction = buildAction(toolName, args)
-  const validation = validateUiAction(proposedAction, context.request.ui_state)
+  const constrainedAction =
+    proposedAction.type === 'update_vehicle_filters'
+      ? {
+          ...proposedAction,
+          filters: preserveCurrentVehicleSet(proposedAction.filters, context.request),
+        }
+      : proposedAction
+  const validation = validateUiAction(constrainedAction, context.request.ui_state)
   if (validation.status === 'passed') {
-    context.proposedAction = mergeUiActions(context.proposedAction, proposedAction)
+    context.proposedAction = mergeUiActions(context.proposedAction, constrainedAction)
     context.validation = validation
     return { ok: true, proposed_action: context.proposedAction, validation }
   }
 
-  const repaired = repairUiAction(proposedAction, context.request.ui_state)
+  const repaired = repairUiAction(constrainedAction, context.request.ui_state)
   if (repaired) {
     const repairedValidation = validateUiAction(repaired, context.request.ui_state)
     if (repairedValidation.status === 'passed') {
@@ -290,7 +341,7 @@ const executeUiActionProposal = (
 }
 
 const executeVehicleSearch = async (args: Record<string, unknown>, context: ToolExecutionContext) => {
-  const filters = readSearchVehicleFilters(args)
+  const filters = preserveCurrentVehicleSet(readSearchVehicleFilters(args), context.request)
   const cached = maybeUseCachedVehicleIds(filters, context)
   if (cached) {
     return cached
@@ -315,7 +366,14 @@ const executeKnowledgeSearch = async (args: Record<string, unknown>, context: To
   const query = readString(args.query)
   const explicitCandidateIds = readStringArray(args.candidate_vehicle_ids)
   const cachedCandidateIds = context.toolMemory?.tool === 'searchVehicles' ? context.toolMemory.resultIds : []
-  const candidateIds = explicitCandidateIds.length > 0 ? explicitCandidateIds : cachedCandidateIds
+  const currentVehicleSetIds = readCurrentVehicleSetIds(context.request)
+  const candidateIds = explicitCandidateIds.length > 0
+    ? explicitCandidateIds
+    : cachedCandidateIds.length > 0
+      ? cachedCandidateIds
+      : isSubjectivePrompt(context.request.prompt) && currentVehicleSetIds.length > 0
+        ? currentVehicleSetIds
+        : []
   const requestedLimit = readNumber(args.limit, 4)
   const semanticLimit = candidateIds.length > 0 ? vehicles.length : requestedLimit
   const hits = await searchSemanticVehicles(query, semanticLimit)
@@ -447,21 +505,60 @@ const appendToolOutputs = async (
   return finalAnswer
 }
 
+const buildFeatureVehicleListResponse = (featureName: string, matchingVehicles: typeof vehicles) => {
+  const heading = `The following Hyundai models are available with ${featureName}:`
+  const lines = matchingVehicles.map((vehicle) => `- ${vehicle.year} ${vehicle.model}`)
+  return [heading, ...lines].join('\n\n')
+}
+
 export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Promise<AgentTurnResponse> => {
+  const uiState = resolveUiState(request)
+  const normalizedRequest: NormalizedAgentTurnRequest = {
+    ...request,
+    conversation_id: resolveConversationId(request),
+    ui_state: uiState,
+  }
   const prompt = request.prompt.trim()
-  const availableActions = getAvailableTools(request.ui_state).filter(
+  const availableActions = getAvailableTools(uiState).filter(
     (tool): tool is ToolName => tool !== 'searchVehicles' && tool !== 'searchKnowledge',
   )
-  const componentCapabilities = getVisibleComponentCapabilities(request.ui_state)
+  const componentCapabilities = getVisibleComponentCapabilities(uiState)
+
+  const exactVehicleAnalysis = analyzeExactVehiclePrompt(prompt, request.input_source)
+  const specQuestion = resolveVehicleSpecQuestion(prompt, exactVehicleAnalysis.vehicleMatches)
+
+  if (specQuestion && availableActions.includes('update_vehicle_filters')) {
+    const vehicleIds = specQuestion.matchedVehicles.map((vehicle) => vehicle.id)
+    return buildDeterministicResponse({
+      prompt,
+      conversationId: normalizedRequest.conversation_id,
+      availableActions,
+      componentCapabilities,
+      uiState,
+      intent: {
+        type: 'answer_question',
+        query: prompt,
+        vehicle_ids: vehicleIds,
+      },
+      uiAction: { type: 'update_vehicle_filters', filters: { ids: vehicleIds } },
+      response: buildVehicleSpecResponse(specQuestion.matchedVehicles, specQuestion.highlightedSpecs),
+      highlightedSpecs: specQuestion.highlightedSpecs,
+      vehiclesForSuggestions: specQuestion.matchedVehicles,
+      suggestionCategory: specQuestion.matchedVehicles[0]?.category,
+      suggestionFilters: { ids: vehicleIds },
+      retrievalIds: vehicleIds,
+    })
+  }
 
   const deterministicComparison = resolveComparisonVehicleMatches(prompt)
   if (deterministicComparison && availableActions.includes('compare_vehicles')) {
     const vehicleIds = deterministicComparison.map((vehicle) => vehicle.id)
     return buildDeterministicResponse({
       prompt,
+      conversationId: normalizedRequest.conversation_id,
       availableActions,
       componentCapabilities,
-      uiState: request.ui_state,
+      uiState,
       intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
       uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
       response: `Opening a comparison for ${deterministicComparison[0]?.model} and ${deterministicComparison[1]?.model}.`,
@@ -470,7 +567,6 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     })
   }
 
-  const exactVehicleAnalysis = analyzeExactVehiclePrompt(prompt, request.input_source)
   if (exactVehicleAnalysis.singleVehicleMatch) {
     const vehicle = exactVehicleAnalysis.singleVehicleMatch
 
@@ -482,9 +578,10 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
 
       return buildDeterministicResponse({
         prompt,
+        conversationId: normalizedRequest.conversation_id,
         availableActions,
         componentCapabilities,
-        uiState: request.ui_state,
+        uiState,
         intent:
           uiAction.type === 'navigate'
             ? { type: 'find_vehicles', filters, route: exactVehicleAnalysis.futureVehiclesRoute }
@@ -501,9 +598,10 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     if (exactVehicleAnalysis.constrainedFilters && availableActions.includes('update_vehicle_filters')) {
       return buildDeterministicResponse({
         prompt,
+        conversationId: normalizedRequest.conversation_id,
         availableActions,
         componentCapabilities,
-        uiState: request.ui_state,
+        uiState,
         intent: {
           type: 'find_vehicles',
           filters: exactVehicleAnalysis.constrainedFilters,
@@ -518,12 +616,34 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
       })
     }
 
+    if (isVehicleOverviewPrompt(prompt, vehicle) && availableActions.includes('update_vehicle_filters')) {
+      return buildDeterministicResponse({
+        prompt,
+        conversationId: normalizedRequest.conversation_id,
+        availableActions,
+        componentCapabilities,
+        uiState,
+        intent: {
+          type: 'answer_question',
+          query: prompt,
+          vehicle_ids: [vehicle.id],
+        },
+        uiAction: { type: 'update_vehicle_filters', filters: { ids: [vehicle.id] } },
+        response: buildVehicleOverviewResponse(vehicle),
+        vehiclesForSuggestions: [vehicle],
+        suggestionCategory: vehicle.category,
+        suggestionFilters: { ids: [vehicle.id] },
+        retrievalIds: [vehicle.id],
+      })
+    }
+
     if (exactVehicleAnalysis.shouldNavigateToDetail && availableActions.includes('navigate')) {
       return buildDeterministicResponse({
         prompt,
+        conversationId: normalizedRequest.conversation_id,
         availableActions,
         componentCapabilities,
-        uiState: request.ui_state,
+        uiState,
         intent: { type: 'view_vehicle_detail', vehicle_ids: [vehicle.id], route: `/vehicles/${vehicle.id}` },
         uiAction: { type: 'navigate', url: `/vehicles/${vehicle.id}` },
         response: buildVehicleDetailResponse(vehicle),
@@ -534,10 +654,47 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     }
   }
 
+  const safetyFeatureQuery = detectSafetyFeatureQuery(prompt)
+  if (safetyFeatureQuery) {
+    const detectedCategory = detectCategory(prompt)
+    const detectedFuel = detectFuel(prompt)
+    const detectedPriceMax = detectPriceMax(prompt)
+    const featureFilters = {
+      ...(detectedCategory ? { body_style: detectedCategory } : {}),
+      ...(detectedFuel ? { fuel: detectedFuel } : {}),
+      ...(detectedPriceMax !== undefined ? { price_max: detectedPriceMax } : {}),
+      feature_query: safetyFeatureQuery,
+    }
+    const featureHits = await searchVehiclesSql(featureFilters, 24)
+    const featureVehicleIds = featureHits.map((vehicle) => vehicle.id)
+
+    if (featureVehicleIds.length > 0) {
+      return buildDeterministicResponse({
+        prompt,
+        conversationId: normalizedRequest.conversation_id,
+        availableActions,
+        componentCapabilities,
+        uiState,
+        intent: {
+          type: 'answer_question',
+          query: `vehicles with ${safetyFeatureQuery}`,
+          filters: featureFilters,
+          vehicle_ids: featureVehicleIds,
+        },
+        uiAction: { type: 'update_vehicle_filters', filters: { ids: featureVehicleIds } },
+        response: buildFeatureVehicleListResponse(safetyFeatureQuery, featureHits),
+        vehiclesForSuggestions: featureHits,
+        suggestionCategory: detectedCategory,
+        suggestionFilters: { ids: featureVehicleIds },
+        retrievalIds: featureVehicleIds,
+      })
+    }
+  }
+
   const toolsCalled: string[] = []
   const retrieval = { sql_vehicle_ids: [] as string[], semantic_vehicle_ids: [] as string[] }
   const executionContext: ToolExecutionContext = {
-    request,
+    request: normalizedRequest,
     toolsCalled,
     retrieval,
     proposedAction: null,
@@ -555,10 +712,10 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     {
       role: 'system',
       content: buildPlannerSystemPrompt({
-        uiState: request.ui_state,
+        uiState,
         toolMemory: sessionToolMemory,
         availableActions,
-        inputSource: request.input_source,
+        inputSource: normalizedRequest.input_source,
       }),
     },
     { role: 'user', content: prompt },
@@ -595,8 +752,9 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
     ),
   }
 
-  const result = finalizeAgentTurnResponse(request.ui_state, {
+  const result = finalizeAgentTurnResponse(uiState, {
     ok: true,
+    conversation_id: normalizedRequest.conversation_id,
     intent: finalAnswer.intent,
     ui_action: executionContext.proposedAction,
     response: finalAnswer.response,

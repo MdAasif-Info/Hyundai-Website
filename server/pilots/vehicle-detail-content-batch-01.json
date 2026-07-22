@@ -232,9 +232,9 @@
       "safetyFeatures": [
         {
           "slug": "forward_collision_avoidance_assist",
-          "name": "Forward Collision-Avoidance Assist w/ Car/Pedestrian/Cyclist Detection & Junction Turning",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)",
           "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
-          "availability": "standard_select_trims"
+          "availability": "standard_all_trims"
         },
         {
           "slug": "blind_spot_collision_warning",

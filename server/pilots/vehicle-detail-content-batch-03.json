@@ -1,0 +1,532 @@
+{
+  "batchId": "batch-03",
+  "methodology": [
+    "FAQPage JSON-LD is still checked first for every vehicle, but this batch also uses saved raw Hyundai HTML when live browser payloads were too large to inspect safely in one response.",
+    "Compare-trims dropdown analytics and Product/ProductGroup JSON-LD were used together to recover trim names and MSRP values for vehicles whose pages do not expose a simple trim list in one stable authored block.",
+    "Safety/SmartSense compare tables were reviewed during this batch, but safetyFeatures are omitted where Hyundai only exposed table labels without stable description-level authored copy worth normalizing into the artifact."
+  ],
+  "deferredVehicles": [
+    "sonata-2026",
+    "sonata-hybrid-2026"
+  ],
+  "anomalies": [
+    "PALISADE and PALISADE Hybrid both expose stale pricing language in FAQ JSON-LD; the artifact normalizes the starting MSRP answers to the current catalog and compare-trims values.",
+    "PALISADE's compare-trims widget interleaves gas and hybrid dropdown metadata in one DOM cluster, but the analytics payloads still separate the gas and hybrid trim ladders cleanly enough to extract both sets.",
+    "IONIQ 5 N did not expose a FAQPage JSON-LD block during this pass, so the artifact carries awards and a single-trim MSRP only.",
+    "ELANTRA N surfaced FAQ JSON-LD and Product offer data, but its award carousel only exposed generic Hyundai marketing and warranty cards rather than vehicle-specific award content.",
+    "IONIQ 9 exposed a ProductGroup schema with trim variants and a FAQPage block, but not the richer trim-by-trim description copy that some Hyundai hybrid and gas pages provide."
+  ],
+  "vehicles": [
+    {
+      "id": "palisade-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/palisade",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 Hyundai PALISADE was awarded a 2026 TOP SAFETY PICK+ on vehicles built after November 2025 by the Insurance Institute for Highway Safety, the organization's highest honor."
+        },
+        {
+          "title": "PALISADE receives top honors.",
+          "description": "PALISADE is crowned as the winner of the coveted 2026 North American Utility Vehicle of the Year (NACTOY) Award."
+        },
+        {
+          "title": "2025 Red Dot Design Award Winner",
+          "description": "The all-new 2026 Hyundai PALISADE was crowned as a 2025 Red Dot Design Award Winner."
+        },
+        {
+          "title": "2025 iF Design Award Winner",
+          "description": "The all-new 2026 Hyundai PALISADE was honored as a 2025 iF Design Award Winner."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How much is a 2026 Hyundai PALISADE?",
+          "answer": "The 2026 Hyundai PALISADE starts at $39,435 for the SE trim. The highest trim currently shown in Hyundai's compare-trims data is the PALISADE Calligraphy at $54,560. MSRP excludes freight charges, tax, title, and license fees. Freight charges and actual dealer prices may vary."
+        },
+        {
+          "question": "How long is a 2026 Hyundai PALISADE?",
+          "answer": "The overall length of PALISADE is 199.2 inches for most trims, with the exception of XRT PRO which has a length of 200.4 inches."
+        },
+        {
+          "question": "How much can a 2026 Hyundai PALISADE tow?",
+          "answer": "When properly equipped with trailer brakes, the 2026 Hyundai PALISADE can tow a maximum of 5,000 lbs. Towing capacity varies by configuration. Maximum towing capacity requires a trailer equipped with trailer brakes. See Owner's Manual for proper use and additional information."
+        },
+        {
+          "question": "Does Hyundai PALISADE come in Hybrid?",
+          "answer": "Yes. Hyundai also offers the 2026 PALISADE Hybrid as a separate three-row hybrid SUV."
+        },
+        {
+          "question": "How to remote start Hyundai PALISADE?",
+          "answer": "To remote start your PALISADE, take your key fob and press the lock button; then, press and hold the remote start button for a couple of seconds."
+        },
+        {
+          "question": "How do you install a car seat in Hyundai PALISADE?",
+          "answer": "Place the base of the car seat in your desired seating position, then thread the seat belt through the belt path located on the base of your car seat. Buckle into place, making sure it's tight and secure. You can also use the LATCH (Lower Anchors and Tethers for Children) system; to do so, locate the lower anchors in PALISADE's second or third row. Attach the LATCH connectors on the car seat base to the lower anchors, then tighten the straps. Please consult both your car seat manufacturer's manual and vehicle owner's manual to ensure safe installation."
+        },
+        {
+          "question": "When will 2026 Hyundai PALISADE be available?",
+          "answer": "2026 PALISADE will begin arriving at dealerships in the U.S., Fall 2025."
+        },
+        {
+          "question": "Do the Hyundai PALISADE seats fold down automatically?",
+          "answer": "Some trims do have available power-folding seats that will automatically fold your 3rd-row seats for you. 3rd-row power folding/unfolding seats are standard on the 2026 PALISADE Limited and Calligraphy trims."
+        },
+        {
+          "question": "How safe is Hyundai PALISADE?",
+          "answer": "PALISADE comes with a suite of standard SmartSense safety features all designed to offer you plenty of peace of mind, including Highway Driving Assist (HDA 1), Forward Collision-Avoidance Assist (FCA) with Car/Ped/Cyclist Detection, Blind-Spot Collision Warning (BCW), and more."
+        },
+        {
+          "question": "Who makes the PALISADE?",
+          "answer": "PALISADE is the three-row, upscale SUV offering from Hyundai."
+        },
+        {
+          "question": "Which Hyundai has 3 rows?",
+          "answer": "PALISADE is the Hyundai that offers three rows of refinement, comfort, technology, and safety. In addition, IONIQ 9 and SANTA FE also come with three rows."
+        },
+        {
+          "question": "Where is Hyundai PALISADE made?",
+          "answer": "Hyundai PALISADE is manufactured in Hyundai's main production facility located in Ulsan, South Korea."
+        },
+        {
+          "question": "Does Hyundai PALISADE have wireless Apple CarPlay?",
+          "answer": "Apple CarPlay is a standard and/or available feature, depending on which trim of PALISADE you select."
+        },
+        {
+          "question": "Is there a 2026 PALISADE brochure I can download?",
+          "answer": "Of course. For your Hyundai PALISADE brochure, download here: https://secure.viewer.zmags.com/publication/4f7ee3e9#/4f7ee3e9/1"
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "highway-driving-assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "On compatible highways, this SmartSense feature can help maintain a set speed and distance from the vehicle ahead while also helping keep the vehicle centered in its lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward-collision-avoidance-assist",
+          "name": "Forward Collision-Avoidance Assist (FCA)",
+          "description": "Using cameras and sensors, this feature can provide alerts and emergency braking support when it detects a vehicle, pedestrian, or cyclist ahead.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind-spot-collision-warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "This feature warns you through audio and visual cues when it detects a vehicle in your blind spot.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind-spot-view-monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "optional"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SE",
+          "msrp": 39435,
+          "keySpecs": [
+            "18-inch alloy wheels",
+            "Cloth seating surfaces",
+            "8-passenger three-row seating"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 41940,
+          "keySpecs": [
+            "18-inch alloy wheels",
+            "H-Tex seating surfaces",
+            "7-passenger seating with optional 8-passenger configuration"
+          ]
+        },
+        {
+          "name": "SEL Convenience",
+          "msrp": 43370,
+          "keySpecs": [
+            "18-inch alloy wheels",
+            "H-Tex seating surfaces",
+            "7-passenger three-row seating"
+          ]
+        },
+        {
+          "name": "SEL Premium",
+          "msrp": 45300,
+          "keySpecs": [
+            "18-inch alloy wheels",
+            "H-Tex seating surfaces",
+            "7-passenger seating with optional 8-passenger configuration"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 49770,
+          "keySpecs": [
+            "20-inch alloy wheels",
+            "Leather-trimmed seats",
+            "7-passenger three-row seating"
+          ]
+        },
+        {
+          "name": "XRT PRO",
+          "msrp": 49870,
+          "keySpecs": [
+            "18-inch XRT-exclusive alloy wheels",
+            "255/60 R18 all-terrain tires",
+            "8.4-inch minimum ground clearance"
+          ]
+        },
+        {
+          "name": "Calligraphy",
+          "msrp": 54560,
+          "keySpecs": [
+            "21-inch alloy wheels",
+            "Premium Nappa leather seating surfaces",
+            "7-passenger three-row seating"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "palisade-hybrid-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/palisade-hybrid",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 PALISADE Hybrid was awarded a 2026 TOP SAFETY PICK+ on vehicles built after November 2025 by the Insurance Institute for Highway Safety, the organization's highest honor."
+        },
+        {
+          "title": "2025 Red Dot Design Award Winner",
+          "description": "The all-new 2026 Hyundai PALISADE was awarded as a 2025 Red Dot Design Award Winner."
+        },
+        {
+          "title": "2025 iF Design Award Winner",
+          "description": "The all-new 2026 Hyundai PALISADE was honored as a 2025 iF Design Award Winner."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How much is a 2026 Hyundai PALISADE Hybrid?",
+          "answer": "The 2026 Hyundai PALISADE Hybrid has a starting MSRP of $44,160 for the PALISADE Hybrid SEL. The highest trim currently shown in Hyundai's compare-trims data is the PALISADE Hybrid Calligraphy at $56,780."
+        },
+        {
+          "question": "How long is a 2026 Hyundai PALISADE Hybrid?",
+          "answer": "The overall length of PALISADE Hybrid is up to 199.4 inches."
+        },
+        {
+          "question": "How much can a 2026 Hyundai PALISADE Hybrid tow?",
+          "answer": "When properly equipped with trailer brakes, the 2026 Hyundai PALISADE Hybrid can tow a maximum of 4,000 lbs."
+        },
+        {
+          "question": "How to remote start Hyundai PALISADE Hybrid?",
+          "answer": "To remote start your PALISADE Hybrid, take your key fob and press the lock button, then press and hold the remote start button for a couple of seconds."
+        },
+        {
+          "question": "How do you install a car seat in a Hyundai PALISADE Hybrid?",
+          "answer": "Place the base of the car seat in your desired seating position, then thread the seatbelt through the belt path located on the base of your car seat. Buckle into place, making sure it's tight and secure. You can also use the LATCH system; to do so, locate the lower anchors in PALISADE Hybrid's second or third row. Attach the LATCH connectors on the car seat base to the lower anchors, then tighten the straps. Please consult both your car seat manufacturer's manual and vehicle owner's manual to ensure safe installation."
+        },
+        {
+          "question": "When will 2026 Hyundai PALISADE Hybrid be available?",
+          "answer": "2026 PALISADE Hybrid will be coming soon to dealerships in the United States. Stay tuned."
+        },
+        {
+          "question": "Do the Hyundai PALISADE Hybrid seats fold down automatically?",
+          "answer": "Some trims do have available power-folding seats that will automatically fold your 3rd-row seats for you."
+        },
+        {
+          "question": "How safe is Hyundai PALISADE Hybrid?",
+          "answer": "PALISADE comes with a suite of standard SmartSense safety features all designed to offer you plenty of peace of mind, including Highway Driving Assist (HDA), Forward Collision-Avoidance Assist (FCA), Blind-Spot Collision Warning (BCW), and more."
+        },
+        {
+          "question": "Who makes the PALISADE Hybrid?",
+          "answer": "PALISADE Hybrid is the three-row, upscale SUV offering from Hyundai."
+        },
+        {
+          "question": "Which Hyundai has 3 rows?",
+          "answer": "PALISADE Hybrid is the Hyundai that offers three rows of refinement, comfort, technology, and safety features. In addition, IONIQ 9 and SANTA FE also come with three rows."
+        },
+        {
+          "question": "Where is Hyundai PALISADE Hybrid made?",
+          "answer": "Hyundai PALISADE Hybrid is manufactured in Hyundai's main production facility located in Ulsan, South Korea."
+        },
+        {
+          "question": "Does Hyundai PALISADE Hybrid have wireless Apple CarPlay and Android Auto?",
+          "answer": "Wireless Apple CarPlay and Android Auto come standard on PALISADE Hybrid."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "highway-driving-assist",
+          "name": "Highway Driving Assist (HDA)",
+          "description": "On compatible highways, this SmartSense feature can help maintain a set speed and distance from the vehicle ahead while also helping keep the vehicle centered in its lane.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "forward-collision-avoidance-assist",
+          "name": "Forward Collision-Avoidance Assist (FCA)",
+          "description": "Using cameras and sensors, this feature can provide alerts and emergency braking support when it detects a vehicle, pedestrian, or cyclist ahead.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind-spot-collision-warning",
+          "name": "Blind-Spot Collision Warning (BCW)",
+          "description": "This feature warns you through audio and visual cues when it detects a vehicle in your blind spot.",
+          "availability": "standard_all_trims"
+        },
+        {
+          "slug": "blind-spot-view-monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "optional"
+        }
+      ],
+      "trims": [
+        {
+          "name": "SEL",
+          "msrp": 44160,
+          "keySpecs": [
+            "12.3-inch touchscreen",
+            "SmartSense",
+            "Hands-free liftgate"
+          ]
+        },
+        {
+          "name": "SEL Premium",
+          "msrp": 47520,
+          "keySpecs": [
+            "329-hp 2.5L turbocharged hybrid engine",
+            "Surround View Monitor",
+            "HTRAC All Wheel Drive with Terrain Mode"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 51990,
+          "keySpecs": [
+            "20-inch alloy wheels",
+            "3rd-row heated power-folding seats",
+            "Bose Premium Audio"
+          ]
+        },
+        {
+          "name": "Calligraphy",
+          "msrp": 56780,
+          "keySpecs": [
+            "21-inch alloy wheels",
+            "Integrated front and rear dashcam",
+            "Remote Smart Parking Assist"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ioniq-9-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/ioniq-9",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "Named a 2026 IIHS TOP SAFETY PICK+",
+          "description": "The 2026 IONIQ 9 was awarded a 2026 TOP SAFETY PICK+ by the Insurance Institute for Highway Safety, the organization's highest honor."
+        },
+        {
+          "title": "A Red Dot Award winner",
+          "description": "IONIQ 9, Hyundai's first-ever, three-row, all-electric SUV is a 2025 Red Dot Design Award winner."
+        },
+        {
+          "title": "Midwest Automotive Media Association honors IONIQ 9.",
+          "description": "The 2026 Hyundai IONIQ 9 has been named MAMA's Favorite Electric Vehicle by the Midwest Automotive Media Association."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How much will the IONIQ 9 cost?",
+          "answer": "IONIQ 9 MSRP will start at $58,955."
+        },
+        {
+          "question": "Which Hyundai SUVs are all-electric?",
+          "answer": "We currently have four electric SUVs in our lineup: IONIQ 9, IONIQ 5, IONIQ 5 N, and KONA Electric."
+        },
+        {
+          "question": "Are there any Hyundai electric SUVs with 3rd row seating?",
+          "answer": "IONIQ 9 is our first three-row electric SUV."
+        },
+        {
+          "question": "Is there an IONIQ 9 brochure I can download?",
+          "answer": "Of course. For your Hyundai IONIQ 9 brochure, download here."
+        }
+      ],
+      "safetyFeatures": [
+        {
+          "slug": "blind-spot-view-monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "optional"
+        }
+      ],
+      "trims": [
+        {
+          "name": "S",
+          "msrp": 58955,
+          "keySpecs": [
+            "Rear-wheel drive with 215 hp",
+            "EPA-estimated 335-mile driving range",
+            "19-inch alloy wheels"
+          ]
+        },
+        {
+          "name": "SE",
+          "msrp": 62765,
+          "keySpecs": [
+            "Dual-motor AWD with 303 hp",
+            "EPA-estimated 320-mile driving range",
+            "19-inch alloy wheels"
+          ]
+        },
+        {
+          "name": "SEL",
+          "msrp": 66320,
+          "keySpecs": [
+            "Dual-motor AWD with 303 hp",
+            "20-inch alloy wheels",
+            "H-Tex trimmed seating surfaces with ventilated front seats"
+          ]
+        },
+        {
+          "name": "Limited",
+          "msrp": 71250,
+          "keySpecs": [
+            "Dual-motor AWD with 422 hp",
+            "6-passenger seating",
+            "1st- and 2nd-row Relaxation Seats"
+          ]
+        },
+        {
+          "name": "Calligraphy",
+          "msrp": 74990,
+          "keySpecs": [
+            "Dual-motor AWD with 422 hp",
+            "Head-up Display and Dynamic Welcome Light",
+            "Ergo Motion driver's seat"
+          ]
+        },
+        {
+          "name": "Calligraphy Design",
+          "msrp": 76490,
+          "keySpecs": [
+            "Dual-motor AWD with 422 hp",
+            "21-inch Turbine Design wheels",
+            "Head-up Display and Dynamic Welcome Light"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ioniq-5-n-2025",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/ioniq-5-n",
+      "awards": [
+        {
+          "title": "America's Best SUV Brand",
+          "description": "For the second year in a row, Hyundai has been named America's Best SUV Brand by U.S. News & World Report."
+        },
+        {
+          "title": "A 2024 IDEA Award Winner",
+          "description": "The 2025 Hyundai IONIQ 5 N received the gold IDEA award for 2024."
+        },
+        {
+          "title": "A 2024 World Performance Car Awards Winner.",
+          "description": "The 2025 IONIQ 5 N was named 2024 World Performance Car."
+        }
+      ],
+      "faqs": [],
+      "safetyFeatures": [
+        {
+          "slug": "blind-spot-view-monitor",
+          "name": "Blind-Spot View Monitor (BVM)",
+          "description": "With this available feature, a live camera feed of the lane will appear on the digital instrument gauge display when you signal to change lanes.",
+          "availability": "optional"
+        }
+      ],
+      "trims": [
+        {
+          "name": "N",
+          "msrp": 66200,
+          "keySpecs": [
+            "Up to 641 hp with N Grin Boost",
+            "AWD with 221-mile combined all-electric range",
+            "High-performance EV with track-ready features"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elantra-n-2026",
+      "sourceUrl": "https://www.hyundaiusa.com/us/en/vehicles/elantra-n",
+      "safetyFeatures": [
+        {
+          "slug": "forward_collision_avoidance_assist",
+          "name": "Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped)",
+          "description": "When the system detects a vehicle or pedestrian in your path, it warns you of a potential collision.",
+          "availability": "standard_all_trims"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Is the ELANTRA N AWD?",
+          "answer": "ELANTRA N is not AWD, it is a FWD vehicle. However, when you're carving track corners like a pro and breaking your personal lap records with this 276-hp, turbocharged high-performance sedan you'll be having too much fun to question it."
+        },
+        {
+          "question": "Does the ELANTRA N have remote start?",
+          "answer": "Yes, the remote start feature comes standard on ELANTRA N. With this tech-savvy feature, you can start your vehicle either using the SmartKey fob or remotely using Bluelink+."
+        },
+        {
+          "question": "How do you use N Launch Control on ELANTRA N?",
+          "answer": "To activate N Launch Control on your ELANTRA N, first, press the N button on the steering wheel then simultaneously depress the brake and accelerator pedals. When the engine hits your desired RPM level, take your foot off the brake pedal and the car will launch. Only use N Launch Control feature on a closed racetrack and with extreme caution. Never use N Launch Control on public roads. See Owner's Manual for further details and limitations."
+        },
+        {
+          "question": "Is the Hyundai ELANTRA N automatic?",
+          "answer": "Hyundai ELANTRA N comes with a standard, 6-speed manual transmission. However, an N 8-speed Wet Dual Clutch Transmission (DCT) with paddle shifters is available if you desire an automatic transmission."
+        },
+        {
+          "question": "Does ELANTRA N require premium gas?",
+          "answer": "Per the owner's manual, Hyundai recommends using unleaded fuel that has an octane number of 87 or higher. While ELANTRA N doesn't require premium gas, it is recommended to use premium gas (octane 91 or higher) in order to maximize your vehicle's performance."
+        },
+        {
+          "question": "Is there an ELANTRA N brochure I can download?",
+          "answer": "Of course. For your Hyundai ELANTRA N brochure, download here: https://secure.viewer.zmags.com/publication/11aa4866#/11aa4866/1"
+        }
+      ],
+      "trims": [
+        {
+          "name": "Manual",
+          "msrp": 35100,
+          "keySpecs": [
+            "6-speed manual with rev-matching",
+            "276-hp turbocharged engine",
+            "21 City / 29 Hwy / 24 Combined MPG"
+          ]
+        },
+        {
+          "name": "DCT",
+          "msrp": 36600,
+          "keySpecs": [
+            "N 8-speed Wet Dual Clutch Transmission with paddle shifters",
+            "276-hp turbocharged engine",
+            "20 City / 27 Hwy / 23 Combined MPG"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,18 +1,45 @@
-import { Info } from 'lucide-react'
+import { Info, Plus } from 'lucide-react'
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import type { Vehicle } from '../data/hyundaiData'
 
-type VehicleCardProps = {
+type VehicleCardProps = Readonly<{
   vehicle: Vehicle
   highlighted: boolean
-}
+  comparisonSelected: boolean
+  onToggleComparison: (vehicleId: string) => void
+}>
 
-function VehicleCardComponent({ vehicle, highlighted }: VehicleCardProps) {
+function VehicleCardComponent({
+  vehicle,
+  highlighted,
+  comparisonSelected,
+  onToggleComparison,
+}: VehicleCardProps) {
   return (
-    <article className={`vehicle-card vehicle-strip-card ${highlighted ? 'highlighted' : ''}`}>
+    <article
+      className={[
+        'vehicle-card vehicle-strip-card',
+        highlighted ? 'highlighted' : '',
+        comparisonSelected ? 'comparison-selected' : '',
+      ].filter(Boolean).join(' ')}
+    >
       <div className="vehicle-copy">
-        <p className="vehicle-year">{vehicle.year}</p>
+        <div className="vehicle-card-topline">
+          <p className="vehicle-year">{vehicle.year}</p>
+          <button
+            type="button"
+            className={`compare-toggle ${comparisonSelected ? 'selected' : ''}`}
+            aria-pressed={comparisonSelected}
+            onClick={() => onToggleComparison(vehicle.id)}
+            aria-label={comparisonSelected ? `Remove ${vehicle.model} from compare` : `Compare ${vehicle.model}`}
+          >
+            <span className="compare-toggle__icon" aria-hidden="true">
+              <Plus size={12} strokeWidth={2.3} />
+            </span>
+            <span>Compare</span>
+          </button>
+        </div>
 
         <h3 className="vehicle-model">
           <Link to={`/vehicles/${vehicle.id}`}>

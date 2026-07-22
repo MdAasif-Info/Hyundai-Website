@@ -27,5 +27,7 @@ describe('buildPlannerSystemPrompt', () => {
     expect(prompt).toContain('Use real model names from the result set when suggesting a comparison.')
     expect(prompt).toContain('always call compare_vehicles with those exact vehicle ids')
     expect(prompt).toContain('Never substitute update_vehicle_filters with an ids list')
+    expect(prompt).toContain('named safety/SmartSense features like Blind-Spot View Monitor')
+    expect(prompt).toContain('call searchVehicles(feature_query="Blind-Spot View Monitor")')
   })
 })

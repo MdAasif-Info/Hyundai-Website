@@ -17,6 +17,7 @@ const baseUiState: UIState = {
 
 const baseResponse: AgentTurnResponse = {
   ok: true,
+  conversation_id: 'conversation-test-1',
   intent: {
     type: 'sort_vehicles',
     query: 'Which one is the least expensive?',

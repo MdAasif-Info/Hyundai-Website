@@ -1,5 +1,11 @@
 import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
+import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import type { AgentTurnInputSource, FilterState } from '../../shared/agent.js'
+import {
+  buildDefaultPerformanceSpecResponse,
+  buildHighlightedVehicleSpecResponse,
+  detectVehicleSpecKeys,
+} from '../../src/lib/vehicleSpecs.js'
 import {
   detectCategory,
   detectFuel,
@@ -37,6 +43,9 @@ const parsePromptConstraints = (prompt: string, inputSource?: AgentTurnInputSour
     priceMax: detectPriceMax(prompt),
   }
 }
+
+const isVehicleDetailNavigationPrompt = (prompt: string) =>
+  /\b(show|open|view|explore|browse|go to|take me to)\b/i.test(prompt)
 
 export const hasAdditionalVehicleConstraint = (
   constraints: ParsedPromptConstraints,
@@ -138,4 +147,84 @@ export const buildVehicleDetailResponse = (vehicle: Pick<Vehicle, 'year' | 'mode
   }
 
   return `Opening the ${vehicle.year} ${vehicle.model} — ${details.slice(0, 3).join(', ')}.`
+}
+
+export const isVehicleOverviewPrompt = (prompt: string, vehicle: Vehicle | null) =>
+  vehicle !== null && /\b(tell me about|what can you tell me about|overview of|about the)\b/i.test(prompt)
+
+export const buildVehicleOverviewResponse = (
+  vehicle: Pick<Vehicle, 'year' | 'model' | 'blurb' | 'msrp' | 'mpg' | 'drivetrain' | 'seating'>,
+) => {
+  const details: string[] = []
+
+  if (vehicle.mpg) {
+    details.push(vehicle.mpg)
+  }
+
+  if (vehicle.drivetrain) {
+    details.push(vehicle.drivetrain)
+  }
+
+  if (vehicle.seating) {
+    details.push(`seats ${vehicle.seating}`)
+  }
+
+  const detailSuffix = details.length > 0 ? ` It offers ${details.slice(0, 2).join(' and ')}.` : ''
+
+  return `The ${vehicle.year} ${vehicle.model} is ${vehicle.blurb} It starts at $${vehicle.msrp.toLocaleString()}.${detailSuffix}`
+}
+
+export const isExactVehicleSpecQuestion = (prompt: string, vehicle: Vehicle | null) =>
+  vehicle !== null && detectVehicleSpecKeys(prompt).length > 0
+
+export const resolveVehicleSpecQuestion = (prompt: string, vehicleMatches: Vehicle[]) => {
+  const highlightedSpecs = detectVehicleSpecKeys(prompt)
+
+  if (highlightedSpecs.length === 0 || vehicleMatches.length === 0) {
+    return null
+  }
+
+  return {
+    matchedVehicles: vehicleMatches.slice(0, 3),
+    highlightedSpecs,
+  }
+}
+
+export const buildVehicleSpecResponse = (
+  vehicles: Pick<
+    Vehicle,
+    | 'year'
+    | 'model'
+    | 'mpg'
+    | 'engineDescription'
+    | 'horsepower'
+    | 'torque'
+    | 'electricMotorOutput'
+    | 'towingCapacity'
+    | 'drivetrain'
+    | 'performanceFeatures'
+  > | Array<
+    Pick<
+      Vehicle,
+      | 'year'
+      | 'model'
+      | 'mpg'
+      | 'engineDescription'
+      | 'horsepower'
+      | 'torque'
+      | 'electricMotorOutput'
+      | 'towingCapacity'
+      | 'drivetrain'
+      | 'performanceFeatures'
+    >
+  >,
+  highlightedSpecs?: VehicleSpecKey[],
+) => {
+  const vehicleList = Array.isArray(vehicles) ? vehicles : [vehicles]
+
+  if (highlightedSpecs && highlightedSpecs.length > 0) {
+    return buildHighlightedVehicleSpecResponse(vehicleList as Vehicle[], highlightedSpecs)
+  }
+
+  return buildDefaultPerformanceSpecResponse(vehicleList[0] as Vehicle)
 }

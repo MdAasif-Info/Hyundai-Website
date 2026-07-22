@@ -1,8 +1,11 @@
+import type { VehicleSpecKey } from './vehicleSpecs'
+
 export type FilterState = {
   body_style?: string
   fuel?: 'Gas' | 'Hybrid' | 'Electric'
   price_max?: number
   ids?: string[]
+  feature_query?: string
 }
 
 export type UIState = {
@@ -115,19 +118,90 @@ export type AgentTurnInputSource =
       category: string
     }
 
+export type ConversationIdentity =
+  | {
+      type: 'guest'
+      guest_session_id: string
+    }
+  | {
+      type: 'user'
+      user_id: string
+    }
+
+export type ConversationStateSnapshot = {
+  conversation_id: string
+  messages: AgentMessage[]
+  ui_state: UIState
+  last_actions: UIAction[]
+  resume_greeting: string | null
+}
+
+export type AuthenticatedUser = {
+  id: string
+  name: string | null
+  email: string
+}
+
+export type AuthStatus =
+  | {
+      kind: 'guest'
+      guest_session_id: string
+    }
+  | {
+      kind: 'authenticated'
+      user: AuthenticatedUser
+    }
+
+export type SessionBootstrapResponse = {
+  ok: boolean
+  auth: AuthStatus
+  conversation: ConversationStateSnapshot
+}
+
+export type SyncStateRequest = {
+  conversation_id?: string
+  ui_action?: UIAction | null
+  ui_state: UIState
+  last_actions: UIAction[]
+}
+
+export type SyncStateResponse = {
+  ok: boolean
+  conversation_id: string
+}
+
+export type AuthSuccessResponse = {
+  ok: boolean
+  accessToken: string
+}
+
+export type RefreshAccessTokenResponse = {
+  ok: boolean
+  accessToken: string
+}
+
+export type AuthCredentials = {
+  email: string
+  password: string
+}
+
 export type AgentTurnRequest = {
   prompt: string
-  ui_state: UIState
-  history: AgentMessage[]
-  last_actions: UIAction[]
+  conversation_id?: string
+  ui_state?: UIState
+  history?: AgentMessage[]
+  last_actions?: UIAction[]
   input_source?: AgentTurnInputSource
+  session_summary?: string
 }
 
 export type AgentTurnResponse = {
   ok: boolean
+  conversation_id: string
   intent: AgentIntent
   ui_action: UIAction | null
   response: string
+  highlighted_specs?: VehicleSpecKey[]
   suggestions: string[]
   usage: AgentUsage | null
   tools_called: string[]

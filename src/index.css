@@ -1,5 +1,73 @@
 :root {
-  font-family: Aptos, 'Segoe UI Variable Text', 'Trebuchet MS', sans-serif;
+  --font-brand: 'Aptos Display', 'Segoe UI Variable Display', 'Arial Nova', sans-serif;
+  --font-plain: Aptos, 'Segoe UI Variable Text', 'Trebuchet MS', sans-serif;
+
+  --type-display-large-size: 3.5625rem;
+  --type-display-large-line-height: 4rem;
+  --type-display-large-tracking: -0.0044em;
+  --type-display-large-weight: 400;
+  --type-display-medium-size: 2.8125rem;
+  --type-display-medium-line-height: 3.25rem;
+  --type-display-medium-tracking: 0em;
+  --type-display-medium-weight: 400;
+  --type-display-small-size: 2.25rem;
+  --type-display-small-line-height: 2.75rem;
+  --type-display-small-tracking: 0em;
+  --type-display-small-weight: 400;
+
+  --type-headline-large-size: 2rem;
+  --type-headline-large-line-height: 2.5rem;
+  --type-headline-large-tracking: 0em;
+  --type-headline-large-weight: 400;
+  --type-headline-medium-size: 1.75rem;
+  --type-headline-medium-line-height: 2.25rem;
+  --type-headline-medium-tracking: 0em;
+  --type-headline-medium-weight: 400;
+  --type-headline-small-size: 1.5rem;
+  --type-headline-small-line-height: 2rem;
+  --type-headline-small-tracking: 0em;
+  --type-headline-small-weight: 400;
+
+  --type-title-large-size: 1.375rem;
+  --type-title-large-line-height: 1.75rem;
+  --type-title-large-tracking: 0em;
+  --type-title-large-weight: 400;
+  --type-title-medium-size: 1rem;
+  --type-title-medium-line-height: 1.5rem;
+  --type-title-medium-tracking: 0.0094em;
+  --type-title-medium-weight: 500;
+  --type-title-small-size: 0.875rem;
+  --type-title-small-line-height: 1.25rem;
+  --type-title-small-tracking: 0.0071em;
+  --type-title-small-weight: 500;
+
+  --type-body-large-size: 1rem;
+  --type-body-large-line-height: 1.5rem;
+  --type-body-large-tracking: 0.0313em;
+  --type-body-large-weight: 400;
+  --type-body-medium-size: 0.875rem;
+  --type-body-medium-line-height: 1.25rem;
+  --type-body-medium-tracking: 0.0179em;
+  --type-body-medium-weight: 400;
+  --type-body-small-size: 0.75rem;
+  --type-body-small-line-height: 1rem;
+  --type-body-small-tracking: 0.0333em;
+  --type-body-small-weight: 400;
+
+  --type-label-large-size: 0.875rem;
+  --type-label-large-line-height: 1.25rem;
+  --type-label-large-tracking: 0.0071em;
+  --type-label-large-weight: 500;
+  --type-label-medium-size: 0.75rem;
+  --type-label-medium-line-height: 1rem;
+  --type-label-medium-tracking: 0.0417em;
+  --type-label-medium-weight: 500;
+  --type-label-small-size: 0.6875rem;
+  --type-label-small-line-height: 1rem;
+  --type-label-small-tracking: 0.0455em;
+  --type-label-small-weight: 500;
+
+  font-family: var(--font-plain);
   line-height: 1.5;
   font-weight: 400;
   color: #eef5ff;
@@ -21,6 +89,10 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+  font-family: var(--font-plain);
+  font-size: var(--type-body-medium-size);
+  line-height: var(--type-body-medium-line-height);
+  letter-spacing: var(--type-body-medium-tracking);
 }
 
 a,
@@ -47,7 +119,7 @@ p {
 h1,
 h2,
 h3 {
-  font-family: Aptos Display, 'Segoe UI Variable Display', 'Arial Nova', sans-serif;
+  font-family: var(--font-brand);
   line-height: 1.05;
 }
 

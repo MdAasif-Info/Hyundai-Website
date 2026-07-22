@@ -1,0 +1,27 @@
+- generic [ref=f17e3]:
+  - banner [ref=f17e4]:
+    - generic [ref=f17e5]:
+      - generic [ref=f17e6]: HYUNDAI
+      - generic [ref=f17e7]: Official site
+    - generic [ref=f17e8]:
+      - navigation "Primary" [ref=f17e9]:
+        - link "Vehicles" [ref=f17e10] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Shopping Tools" [ref=f17e11] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Search Inventory" [ref=f17e12] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Build & Price" [ref=f17e13] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Request a Quote" [ref=f17e14] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+      - button "Profile menu" [disabled] [ref=f17e16] [cursor=pointer]
+  - main [ref=f17e20]:
+    - region "Loading vehicle experience" [ref=f17e21]:
+      - generic [ref=f17e23]:
+        - paragraph [ref=f17e24]: Restoring your session
+        - heading "Loading your Hyundai experience." [level=1] [ref=f17e25]
+        - paragraph [ref=f17e26]: We're restoring your latest chat and browsing state before the assistant becomes interactive.
+    - complementary "HeyHyundai chatbot clone loading state" [ref=f17e27]:
+      - heading "Ask HeyHyundai" [level=2] [ref=f17e29]
+      - generic "Loading saved conversation" [ref=f17e32]

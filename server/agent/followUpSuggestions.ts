@@ -104,6 +104,46 @@ type BuilderFacts = {
   hasGas: boolean
   hasThreeRow: boolean
   hasPerformanceSedan: boolean
+  hybridFeatureVehicle?: Vehicle
+  electricFeatureVehicle?: Vehicle
+  suggestedSafetyFeatureName?: string
+}
+
+const suggestionSafetyFeaturePriority = [
+  'blind-spot-view-monitor',
+  'forward-collision-avoidance-assist',
+  'highway-driving-assist',
+  'highway-driving-assist-2',
+  'surround-view-monitor',
+  'remote-smart-parking-assist',
+] as const
+
+const normalizeSuggestionSlug = (value: string) => value.replaceAll('_', '-').toLowerCase()
+
+const normalizeSuggestionFeatureName = (value: string) => value.replace(/\s*\([A-Z0-9\s/-]+\)\s*$/, '').trim()
+
+const pickSuggestionSafetyFeatureName = (vehiclesToUse: Vehicle[]) => {
+  const rankedFeatures = vehiclesToUse.flatMap((vehicle) =>
+    (vehicle.safetyFeatures ?? []).map((feature) => ({
+      name: feature.name,
+      slug: normalizeSuggestionSlug(feature.slug),
+      availability: feature.availability,
+    })),
+  )
+
+  for (const prioritySlug of suggestionSafetyFeaturePriority) {
+    const match = rankedFeatures.find((feature) => feature.slug.includes(prioritySlug))
+    if (match) {
+      return normalizeSuggestionFeatureName(match.name)
+    }
+  }
+
+  const standardFeature = rankedFeatures.find((feature) => feature.availability !== 'optional')
+  if (standardFeature) {
+    return normalizeSuggestionFeatureName(standardFeature.name)
+  }
+
+  return rankedFeatures[0] ? normalizeSuggestionFeatureName(rankedFeatures[0].name) : undefined
 }
 
 const getBuilderFacts = ({ category, vehicles: resultVehicles, filters }: SuggestionContext): BuilderFacts => {
@@ -121,6 +161,9 @@ const getBuilderFacts = ({ category, vehicles: resultVehicles, filters }: Sugges
     hasGas: resultVehicles.some((vehicle) => /gas/i.test(vehicle.powertrain)),
     hasThreeRow: resultVehicles.some((vehicle) => /three-row/i.test(vehicle.powertrain) || /three-row/i.test(vehicle.blurb)),
     hasPerformanceSedan: resultVehicles.some((vehicle) => vehicle.collections.includes('Performance')),
+    hybridFeatureVehicle: resultVehicles.find((vehicle) => (vehicle.hybridAdvantages?.length ?? 0) > 0),
+    electricFeatureVehicle: resultVehicles.find((vehicle) => (vehicle.electricAdvantages?.length ?? 0) > 0),
+    suggestedSafetyFeatureName: pickSuggestionSafetyFeatureName(resultVehicles),
   }
 }
 
@@ -206,6 +249,52 @@ const buildGenericSuggestions = (facts: BuilderFacts) => {
   return suggestions
 }
 
+const buildQuestionTopicSuggestions = (facts: BuilderFacts) => {
+  const suggestions: string[] = []
+  const categoryLabel = buildCategoryLabel(facts.category)
+
+  addIf(
+    suggestions,
+    facts.suggestedSafetyFeatureName
+      ? `Which ${categoryLabel} include ${facts.suggestedSafetyFeatureName}?`
+      : undefined,
+  )
+  addIf(
+    suggestions,
+    facts.hybridFeatureVehicle && facts.filters?.fuel !== 'Electric'
+      ? `What hybrid advantages does ${facts.hybridFeatureVehicle.model} offer?`
+      : undefined,
+  )
+  addIf(
+    suggestions,
+    facts.electricFeatureVehicle && facts.filters?.fuel !== 'Hybrid'
+      ? `What electric advantages does ${facts.electricFeatureVehicle.model} offer?`
+      : undefined,
+  )
+
+  return unique(suggestions)
+}
+
+const buildMixedSuggestions = (simpleSuggestions: string[], topicSuggestions: string[]) => {
+  const mixed: string[] = []
+
+  addIf(mixed, simpleSuggestions[0])
+  addIf(mixed, simpleSuggestions[1])
+  addIf(mixed, topicSuggestions[0])
+  addIf(mixed, simpleSuggestions[2])
+  addIf(mixed, topicSuggestions[1])
+
+  for (const suggestion of simpleSuggestions.slice(3)) {
+    addIf(mixed, suggestion)
+  }
+
+  for (const suggestion of topicSuggestions.slice(2)) {
+    addIf(mixed, suggestion)
+  }
+
+  return unique(mixed).slice(0, 5)
+}
+
 export const buildFollowUpSuggestions = (context: SuggestionContext) => {
   if (context.vehicles.length === 0) {
     return ['Show me the available options', 'Compare two vehicles for me']
@@ -225,7 +314,7 @@ export const buildFollowUpSuggestions = (context: SuggestionContext) => {
     addIf(suggestions, genericSuggestion)
   }
 
-  return unique(suggestions).slice(0, 5)
+  return buildMixedSuggestions(unique(suggestions), buildQuestionTopicSuggestions(facts))
 }
 
 const vehiclesByIds = (ids: string[]) =>

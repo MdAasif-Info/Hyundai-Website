@@ -82,4 +82,37 @@ describe('repairUiAction', () => {
 
     expect(repaired).toEqual({ type: 'navigate', url: '/us/en/vehicles' })
   })
+
+  it('repairs stale highlight actions to a valid fallback highlighted vehicle', () => {
+    const repaired = repairUiAction(
+      {
+        type: 'highlight_vehicle',
+        id: 'deleted-vehicle-id',
+      },
+      baseUiState,
+    )
+
+    expect(repaired).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { body_style: 'SUVs' },
+      highlight_vehicle_id: 'tucson-hybrid-2026',
+    })
+  })
+
+  it('repairs stale filter highlight ids to a valid fallback highlighted vehicle', () => {
+    const repaired = repairUiAction(
+      {
+        type: 'update_vehicle_filters',
+        filters: { body_style: 'SUVs' },
+        highlight_vehicle_id: 'deleted-vehicle-id',
+      },
+      baseUiState,
+    )
+
+    expect(repaired).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { body_style: 'SUVs' },
+      highlight_vehicle_id: 'tucson-hybrid-2026',
+    })
+  })
 })

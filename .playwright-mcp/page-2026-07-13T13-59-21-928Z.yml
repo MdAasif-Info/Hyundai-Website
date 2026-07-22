@@ -1,0 +1,69 @@
+- generic [ref=f3e3]:
+  - banner [ref=f3e4]:
+    - generic [ref=f3e5]:
+      - generic [ref=f3e6]: HYUNDAI
+      - generic [ref=f3e7]: Official site
+    - generic [ref=f3e8]:
+      - navigation "Primary" [ref=f3e9]:
+        - link "Vehicles" [ref=f3e10] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Shopping Tools" [ref=f3e11] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Search Inventory" [ref=f3e12] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Build & Price" [ref=f3e13] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+        - link "Request a Quote" [ref=f3e14] [cursor=pointer]:
+          - /url: https://www.hyundaiusa.com/us/en
+      - generic [ref=f3e15]:
+        - generic [ref=f3e16]:
+          - generic [ref=f3e17]: Session
+          - generic [ref=f3e18]: Guest session
+        - generic [ref=f3e19]:
+          - button "Log in" [active] [ref=f3e20]
+          - button "Sign up" [ref=f3e21]
+        - generic [ref=f3e103]:
+          - paragraph [ref=f3e104]: Log in to resume
+          - generic [ref=f3e105]:
+            - generic [ref=f3e106]: Email
+            - textbox "Email" [ref=f3e107]
+          - generic [ref=f3e108]:
+            - generic [ref=f3e109]: Password
+            - textbox "Password" [ref=f3e110]
+          - generic [ref=f3e111]:
+            - button "Log in" [ref=f3e112]
+            - button "Cancel" [ref=f3e113]
+  - main [ref=f3e22]:
+    - generic [ref=f3e45]:
+      - paragraph [ref=f3e46]: Official Hyundai lineup
+      - heading "Cars, SUVs and EVs made simple." [level=1] [ref=f3e47]
+      - paragraph [ref=f3e48]: Browse the lineup, then ask HeyHyundai to narrow the page by body style, budget, powertrain or comparison intent.
+    - complementary "HeyHyundai chatbot clone" [ref=f3e49]:
+      - generic [ref=f3e30]:
+        - heading "Ask HeyHyundai" [level=2] [ref=f3e31]
+        - button "Collapse chatbot" [ref=f3e50] [cursor=pointer]
+      - generic [ref=f3e55]:
+        - generic [ref=f3e57]:
+          - generic [ref=f3e58]: Welcome to HeyHyundai. Ask for a body style, budget, or powertrain and the page will adjust for you.
+          - group [ref=f3e59]:
+            - generic "Token usage" [ref=f3e60] [cursor=pointer]
+        - region "Vehicle category shortcuts" [ref=f3e61]:
+          - paragraph [ref=f3e62]: What are you looking for today?
+          - generic [ref=f3e63]:
+            - button "Hybrid and EV" [ref=f3e64] [cursor=pointer]
+            - button "SUVs" [ref=f3e65] [cursor=pointer]
+            - button "Sedans" [ref=f3e66] [cursor=pointer]
+            - button "Performance" [ref=f3e67] [cursor=pointer]
+            - button "Future Vehicles" [ref=f3e68] [cursor=pointer]
+      - region "Prompt suggestions" [ref=f3e69]:
+        - paragraph [ref=f3e70]: "Suggestions:"
+        - generic [ref=f3e71]:
+          - button "Show me electric models under $40k" [ref=f3e72] [cursor=pointer]
+          - button "Which SUVs are hybrid?" [ref=f3e73] [cursor=pointer]
+          - button "Find performance-focused options" [ref=f3e74] [cursor=pointer]
+          - button "Compare Tucson and Santa Fe" [ref=f3e75] [cursor=pointer]
+      - generic [ref=f3e77]:
+        - button "Voice input" [ref=f3e78] [cursor=pointer]
+        - textbox "Chat with HeyHyundai" [ref=f3e82]
+        - button "Send message" [ref=f3e83] [cursor=pointer]
+  - button "Open HeyHyundai" [ref=f3e86] [cursor=pointer]
