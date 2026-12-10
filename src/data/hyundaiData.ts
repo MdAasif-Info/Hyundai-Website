@@ -56,6 +56,25 @@ export type Vehicle = {
   electricAdvantages?: Array<{ title: string; description: string }>
   trims?: Array<{ name: string; msrp: number; keySpecs: string[] }>
   sourceImageUrl?: string
+  /** Current offers, only present when the catalog is served from the database. */
+  offers?: VehicleOffer[]
+}
+
+export type VehicleOffer = {
+  offerType: 'lease' | 'finance' | 'cash' | 'special_program'
+  title: string
+  variant: string | null
+  modelYear: number | null
+  region: string
+  amount: number | null
+  apr: number | null
+  termMonths: number | null
+  monthlyPayment: number | null
+  dueAtSigning: number | null
+  /** ISO dates (YYYY-MM-DD). */
+  validFrom: string | null
+  validTo: string | null
+  sourceUrl: string
 }
 
 type VehicleDetailContent = Pick<

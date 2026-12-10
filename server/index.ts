@@ -9,6 +9,7 @@ import type { AgentMessage, SessionBootstrapResponse, SyncStateResponse, UIActio
 import type { SessionEvent } from '../shared/sessionEvents.js'
 import { getVehicleById } from './agent/catalog.js'
 import { repairUiAction, validateUiAction } from './agent/validation.js'
+import { ensureFreshCatalog, getCatalogStatus, getCatalogVehicles, startCatalogRefresh, toPublicVehicle } from './catalogStore.js'
 import { getConfig } from './config.js'
 import { executeAgentTurn } from './agent/service.js'
 import {
@@ -21,6 +22,7 @@ import {
   getLatestInteractionEvent,
   getOrCreateConversation,
   ingestVehicleCatalog,
+  loadActiveCatalog,
   recordInteractionEvent,
   saveGuestSessionEvents,
   searchVehicles,
@@ -177,6 +179,20 @@ export const createApp = () => {
 
   app.get('/api/health', asyncRoute(async (_request, response) => {
     response.json(await getHealth())
+  }))
+
+  // Read-only catalog for the browser. The database is only ever accessed here on
+  // the server; the response contains vehicle data only (no connection details).
+  app.get('/api/catalog/vehicles', asyncRoute(async (_request, response) => {
+    await ensureFreshCatalog(loadActiveCatalog)
+    const status = getCatalogStatus()
+    // Only cache real database data; a fallback response must not pin browsers to stale data.
+    response.set('Cache-Control', status.source === 'database' ? 'public, max-age=300' : 'no-store')
+    response.json({
+      source: status.source,
+      loadedAt: status.loadedAt,
+      vehicles: getCatalogVehicles().map(toPublicVehicle),
+    })
   }))
 
   app.use('/api/auth', authRouter)
@@ -478,6 +494,8 @@ export const app = createApp()
 const isMainModule = process.argv[1] ? fileURLToPath(import.meta.url) === resolvePath(process.argv[1]) : false
 
 if (isMainModule) {
+  // Keep the agent's in-memory catalog in sync with what the daily scraper writes.
+  startCatalogRefresh(loadActiveCatalog)
   app.listen(config.port, () => {
     console.log('=== Hyundai Planner Configuration ===')
     console.log(`PLANNER_PROVIDER=${config.plannerProvider}`)

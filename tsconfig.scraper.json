@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.scraper.tsbuildinfo",
+    "noEmit": true,
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["scraper/**/*.ts", "server/config.ts", "server/embeddings.ts", "src/data/**/*.ts", "shared/**/*.ts"]
+}

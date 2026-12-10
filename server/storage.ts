@@ -7,10 +7,11 @@ import * as ws from 'ws'
 // Use WebSocket transport so queries tunnel over port 443 (HTTPS) instead of
 // the native Postgres port 5432, which is commonly blocked by corporate firewalls.
 neonConfig.webSocketConstructor = ws.WebSocket
-import { vehicles, type Vehicle } from '../src/data/hyundaiData.ts'
+import { vehicles as staticVehicles, type Vehicle, type VehicleOffer } from '../src/data/hyundaiData.ts'
 import type { FilterState } from '../shared/agent.js'
 import type { SessionEvent } from '../shared/sessionEvents.js'
 import { filterLocalVehicles as filterCatalogVehicles } from './agent/catalog.js'
+import { getCatalogVehicle, getCatalogVehicles } from './catalogStore.js'
 import { getConfig } from './config.js'
 import { createEmbedding, vectorLiteral } from './embeddings.js'
 
@@ -199,6 +200,8 @@ const logDbWarning = (scope: string, error: unknown) => {
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url))
 const schemaPath = resolve(currentDirectory, './sql/schema.sql')
+// Change-tracking columns + vehicle_offers, shared with the scraper (scraper/db.ts).
+const scraperMigrationPath = resolve(currentDirectory, './sql/002_scraper_sync.sql')
 const conversationSelectColumns = `
   id,
   identity_type,
@@ -235,7 +238,7 @@ const stopWords = new Set(['a', 'an', 'the', 'me', 'with', 'for', 'to', 'of', 'a
 const localSearchVehicles = (query: string, limit = 4): SearchResult[] => {
   const tokens = tokenize(query)
 
-  return vehicles
+  return getCatalogVehicles()
     .map((vehicle) => {
       const document = normalize(buildSearchDocument(vehicle))
       let score = 0
@@ -293,12 +296,12 @@ const mapVehicleRecord = (vehicle: Vehicle) => ({
 })
 
 const getCollectionVehicleIds = (bodyStyle: string) =>
-  vehicles
+  getCatalogVehicles()
     .filter((vehicle) => vehicle.collections.includes(bodyStyle as (typeof vehicle.collections)[number]))
     .map((vehicle) => vehicle.id)
 
 const toVehicle = (row: VehicleRow): SearchResult => {
-  const seedVehicle = vehicles.find((vehicle) => vehicle.id === row.id)
+  const seedVehicle = getCatalogVehicle(row.id) ?? undefined
 
   return {
     id: row.id,
@@ -482,8 +485,8 @@ export const closePool = async () => {
 }
 
 const runEnsureSchema = async () => {
-  const schemaSql = await readFile(schemaPath, 'utf8')
-  const sql = schemaSql.replaceAll('__EMBEDDING_DIMENSIONS__', String(config.embeddingDimensions))
+  const files = await Promise.all([readFile(schemaPath, 'utf8'), readFile(scraperMigrationPath, 'utf8')])
+  const sql = files.join('\n').replaceAll('__EMBEDDING_DIMENSIONS__', String(config.embeddingDimensions))
   await pool.query(sql)
 }
 
@@ -1037,7 +1040,7 @@ export const getGuestSessionEvents = async (
 export const ingestVehicleCatalog = async () => {
   await ensureSchema()
 
-  for (const vehicle of vehicles) {
+  for (const vehicle of staticVehicles) {
     const searchDocument = buildSearchDocument(vehicle)
     const embedding = await createEmbedding(searchDocument)
 
@@ -1108,6 +1111,8 @@ export const ingestVehicleCatalog = async () => {
           search_document = excluded.search_document,
           embedding = excluded.embedding,
           raw_payload = excluded.raw_payload,
+          -- Static seed data overwrote scraped fields: force the next scrape to rewrite this row.
+          content_hash = null,
           updated_at = now()
       `,
       [
@@ -1137,7 +1142,7 @@ export const ingestVehicleCatalog = async () => {
 
   const countResult = await pool.query<{ count: string }>('select count(*)::text as count from vehicle_catalog')
   return {
-    ingested: vehicles.length,
+    ingested: staticVehicles.length,
     total: Number(countResult.rows[0]?.count ?? '0'),
     provider: config.embeddingProvider,
     dimensions: config.embeddingDimensions,
@@ -1163,9 +1168,113 @@ export const getHealth = async () => {
       plannerProvider: config.plannerProvider,
       plannerModel: config.plannerModel,
       dimensions: 0,
-      documentCount: vehicles.length,
+      documentCount: getCatalogVehicles().length,
     }
   }
+}
+
+type CatalogRow = {
+  id: string
+  year: number
+  model: string
+  category: Vehicle['category']
+  powertrain: string
+  msrp: number
+  shown_price: number
+  href: string
+  source_image_url: string | null
+  raw_payload: Partial<Vehicle> | null
+}
+
+type OfferRow = {
+  vehicle_id: string
+  offer_type: VehicleOffer['offerType']
+  title: string
+  variant: string | null
+  model_year: number | null
+  region: string
+  amount: string | null
+  apr: string | null
+  term_months: number | null
+  monthly_payment: string | null
+  due_at_signing: string | null
+  valid_from: string | null
+  valid_to: string | null
+  source_url: string
+}
+
+const toNumberOrNull = (value: string | null) => (value === null ? null : Number(value))
+
+const toVehicleOffer = (row: OfferRow): VehicleOffer => ({
+  offerType: row.offer_type,
+  title: row.title,
+  variant: row.variant,
+  modelYear: row.model_year,
+  region: row.region,
+  amount: toNumberOrNull(row.amount),
+  apr: toNumberOrNull(row.apr),
+  termMonths: row.term_months,
+  monthlyPayment: toNumberOrNull(row.monthly_payment),
+  dueAtSigning: toNumberOrNull(row.due_at_signing),
+  validFrom: row.valid_from,
+  validTo: row.valid_to,
+  sourceUrl: row.source_url,
+})
+
+/**
+ * Active vehicles (with current offers) for the read-only catalog API and the
+ * agent's in-memory catalog. Only explicitly selected columns are read; the
+ * Vehicle document in raw_payload is overlaid with the authoritative columns.
+ */
+export const loadActiveCatalog = async (): Promise<Vehicle[]> => {
+  await ensureSchema()
+  const [vehicleResult, offerResult] = await Promise.all([
+    pool.query<CatalogRow>(`
+      select id, year, model, category, powertrain, msrp, shown_price, href, source_image_url, raw_payload
+      from vehicle_catalog
+      where is_active
+      order by msrp asc, model asc
+    `),
+    pool.query<OfferRow>(`
+      select vehicle_id, offer_type, title, variant, model_year, region, amount::text, apr::text, term_months,
+             monthly_payment::text, due_at_signing::text, valid_from::text, valid_to::text, source_url
+      from vehicle_offers
+      where is_active and vehicle_id is not null and (valid_to is null or valid_to >= current_date)
+      order by vehicle_id, offer_type, valid_to nulls last
+    `),
+  ])
+
+  const offersByVehicle = new Map<string, VehicleOffer[]>()
+  for (const row of offerResult.rows) {
+    const list = offersByVehicle.get(row.vehicle_id) ?? []
+    list.push(toVehicleOffer(row))
+    offersByVehicle.set(row.vehicle_id, list)
+  }
+
+  const staticById = new Map(staticVehicles.map((vehicle) => [vehicle.id, vehicle]))
+  return vehicleResult.rows.map((row) => {
+    const payload = row.raw_payload ?? {}
+    const seed = staticById.get(row.id)
+    const collections = Array.isArray(payload.collections) ? payload.collections : (seed?.collections ?? [row.category])
+    return {
+      ...seed,
+      ...payload,
+      id: row.id,
+      year: row.year,
+      model: row.model,
+      baseModelId: payload.baseModelId ?? seed?.baseModelId ?? row.id,
+      category: row.category,
+      collections,
+      powertrain: row.powertrain,
+      msrp: row.msrp,
+      shownPrice: row.shown_price,
+      href: row.href,
+      blurb: payload.blurb ?? seed?.blurb ?? '',
+      color: payload.color ?? seed?.color ?? '',
+      sourceImageUrl: row.source_image_url ?? payload.sourceImageUrl ?? seed?.sourceImageUrl,
+      offers: offersByVehicle.get(row.id) ?? [],
+    }
+  })
 }
 
 export const searchVehicles = async (query: string, limit = 4) => {
@@ -1195,6 +1304,7 @@ export const searchVehicles = async (query: string, limit = 4) => {
           search_document,
           1 - (embedding <=> $1::vector) as score
         from vehicle_catalog
+        where is_active
         order by embedding <=> $1::vector
         limit $2
       `,
@@ -1226,7 +1336,8 @@ export const searchVehiclesSql = async (filters: FilterState, limit = 24) => {
 }
 
 export const buildSearchVehiclesSqlQuery = (filters: FilterState, limit = 24): SqlQueryParts => {
-  const whereClauses: string[] = []
+  // Vehicles the scraper no longer finds on hyundaiusa.com are kept but hidden.
+  const whereClauses: string[] = ['is_active']
   const parameters: Array<string | number | string[]> = []
 
   if (filters.body_style) {
@@ -1260,7 +1371,7 @@ export const buildSearchVehiclesSqlQuery = (filters: FilterState, limit = 24): S
 
   parameters.push(limit)
 
-  const whereSql = whereClauses.length > 0 ? `where ${whereClauses.join(' and ')}` : ''
+  const whereSql = `where ${whereClauses.join(' and ')}`
 
   return {
     text: `

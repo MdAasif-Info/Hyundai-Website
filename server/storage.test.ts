@@ -15,7 +15,7 @@ describe('buildSearchVehiclesSqlQuery', () => {
       12,
     )
 
-    expect(query.text).toContain('where id = any($1::text[]) and lower(powertrain) like $2 and msrp <= $3 and id = any($4::text[]) and exists (')
+    expect(query.text).toContain('where is_active and id = any($1::text[]) and lower(powertrain) like $2 and msrp <= $3 and id = any($4::text[]) and exists (')
     expect(query.text).toContain('limit $6')
     expect(query.values[0]).toEqual(expect.arrayContaining(['tucson-2026', 'santa-fe-2026', 'ioniq-5-2026']))
     expect(query.values[1]).toBe('%electric%')
@@ -25,10 +25,10 @@ describe('buildSearchVehiclesSqlQuery', () => {
     expect(query.values[5]).toBe(12)
   })
 
-  it('builds an unrestricted query when no filters are provided', () => {
+  it('only returns active vehicles when no filters are provided', () => {
     const query = buildSearchVehiclesSqlQuery({}, 24)
 
-    expect(query.text).not.toContain('where')
+    expect(query.text).toContain('where is_active')
     expect(query.text).toContain('order by msrp asc, model asc')
     expect(query.values).toEqual([24])
   })

@@ -1,0 +1,65 @@
+name: Daily Hyundai scrape
+
+on:
+  schedule:
+    # 02:00 UTC every day. GitHub may delay scheduled runs by a few minutes.
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Scrape and diff only; do not write to the database'
+        type: boolean
+        default: false
+
+# Never let two scrapes overlap; a queued run waits for the current one.
+concurrency:
+  group: hyundai-scrape
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # Must match the API server's settings so stored and query vectors share one space.
+      EMBEDDING_PROVIDER: openai
+      EMBEDDING_MODEL: text-embedding-3-small
+      EMBEDDING_DIMENSIONS: '256'
+      OFFERS_ZIPS: ${{ vars.OFFERS_ZIPS || '92708' }}
+      SCRAPER_ARTIFACTS_DIR: artifacts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run scraper
+        # `shell: bash` enables pipefail, so the step still fails when the scraper exits 1.
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          npm run scrape -- ${{ inputs.dry_run && '--dry-run' || '' }} 2>&1 | tee artifacts/scrape.log
+
+      - name: Upload logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrape-artifacts-${{ github.run_id }}
+          path: artifacts/
+          retention-days: 14
+          if-no-files-found: ignore

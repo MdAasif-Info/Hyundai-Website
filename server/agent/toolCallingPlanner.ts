@@ -1,4 +1,5 @@
-import { vehicles } from '../../src/data/hyundaiData.ts'
+import type { Vehicle } from '../../src/data/hyundaiData.ts'
+import { getCatalogVehicles } from '../catalogStore.js'
 import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction, UIState } from '../../shared/agent.js'
 import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import { getConfig } from '../config.js'
@@ -141,7 +142,7 @@ const buildDeterministicResponse = ({
   uiAction: UIAction
   response: string
   highlightedSpecs?: VehicleSpecKey[]
-  vehiclesForSuggestions: typeof vehicles
+  vehiclesForSuggestions: Vehicle[]
   suggestionCategory?: string
   suggestionFilters?: PlannerFilterState
   retrievalIds: string[]
@@ -375,7 +376,7 @@ const executeKnowledgeSearch = async (args: Record<string, unknown>, context: To
         ? currentVehicleSetIds
         : []
   const requestedLimit = readNumber(args.limit, 4)
-  const semanticLimit = candidateIds.length > 0 ? vehicles.length : requestedLimit
+  const semanticLimit = candidateIds.length > 0 ? getCatalogVehicles().length : requestedLimit
   const hits = await searchSemanticVehicles(query, semanticLimit)
   const semanticResults = mapSemanticHits(hits)
 
@@ -505,7 +506,7 @@ const appendToolOutputs = async (
   return finalAnswer
 }
 
-const buildFeatureVehicleListResponse = (featureName: string, matchingVehicles: typeof vehicles) => {
+const buildFeatureVehicleListResponse = (featureName: string, matchingVehicles: Vehicle[]) => {
   const heading = `The following Hyundai models are available with ${featureName}:`
   const lines = matchingVehicles.map((vehicle) => `- ${vehicle.year} ${vehicle.model}`)
   return [heading, ...lines].join('\n\n')

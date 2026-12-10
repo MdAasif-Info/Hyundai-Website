@@ -1,7 +1,7 @@
 import type { SessionEvent, SessionSummaryExtract } from '../../shared/sessionEvents.js'
 import { isWithinSessionTtl } from '../../shared/sessionEvents.js'
 import { getConfig } from '../config.js'
-import { vehicles } from '../../src/data/hyundaiData.js'
+import { getCatalogVehicle } from '../catalogStore.js'
 
 const config = getConfig()
 
@@ -59,7 +59,7 @@ export const extractSessionSummary = (events: SessionEvent[]): SessionSummaryExt
 // ─── Rule-based fallback sentence ────────────────────────────────────────────
 
 const getVehicleDisplayName = (vehicleId: string): string => {
-  const vehicle = vehicles.find((v) => v.id === vehicleId)
+  const vehicle = getCatalogVehicle(vehicleId)
   return vehicle ? vehicle.model : vehicleId
 }
 

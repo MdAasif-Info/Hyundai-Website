@@ -1,4 +1,5 @@
-import { vehicles, type Vehicle, type VehicleCategory } from '../../src/data/hyundaiData.ts'
+import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
+import { getCatalogVehicle } from '../catalogStore.js'
 import type { FilterState, UIAction } from '../../shared/agent.js'
 import { filterLocalVehicles } from './catalog.js'
 
@@ -319,7 +320,7 @@ export const buildFollowUpSuggestions = (context: SuggestionContext) => {
 
 const vehiclesByIds = (ids: string[]) =>
   ids
-    .map((id) => vehicles.find((vehicle) => vehicle.id === id) ?? null)
+    .map((id) => getCatalogVehicle(id))
     .filter((vehicle): vehicle is Vehicle => Boolean(vehicle))
 
 const routeToCategory: Record<string, VehicleCategory | undefined> = {

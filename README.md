@@ -24,11 +24,16 @@ This workspace contains a React + TypeScript prototype for a Hyundai USA website
 - [server/agent/registry.ts](server/agent/registry.ts): dynamic component capability injection
 - [server/agent/validation.ts](server/agent/validation.ts): action validation and repair
 - [server/sql/schema.sql](server/sql/schema.sql): relational schema and pgvector index
+- [server/sql/002_scraper_sync.sql](server/sql/002_scraper_sync.sql): change tracking, offers and scrape-run tables
+- [scraper/](scraper): daily Playwright scraper ([scraper/config.ts](scraper/config.ts) holds every URL and selector)
+- [server/catalogStore.ts](server/catalogStore.ts): in-memory catalog shared by the API and agent
+- [.github/workflows/scrape.yml](.github/workflows/scrape.yml): daily scrape schedule
 - [.github/copilot-instructions.md](.github/copilot-instructions.md): persistent architecture context
 
 ## API endpoints
 
 - `GET /api/health`: verify DB-backed API availability
+- `GET /api/catalog/vehicles`: read-only list of active (scraped) vehicles with current offers; falls back to the bundled catalog when the database is unavailable
 - `POST /api/admin/ingest/vehicles`: ingest the extracted vehicle catalog into Postgres
 - `POST /api/search`: semantic vector search
 - `POST /api/search/sql`: structured SQL search by filters
@@ -66,12 +71,14 @@ DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
 
 If your provider requires SSL, keep the provider's recommended query parameters on the URL.
 
-### 4. Start the API and ingest the catalog
+### 4. Start the API and load the catalog
 
 ```powershell
 npm run server
-npm run ingest
+npm run scrape
 ```
+
+`npm run scrape` pulls the current lineup, prices and offers from hyundaiusa.com (see [Daily scraper](#daily-scraper)). The older `npm run ingest` still seeds the bundled static data; the next scrape overwrites it.
 
 ### 5. Start the frontend
 
@@ -118,6 +125,76 @@ See [.env.example](.env.example).
 - `PLANNER_MODEL`: model name for the native tool-calling planner
 - `PLANNER_MAX_ITERATIONS`: max tool-calling loop iterations before the planner aborts
 - `OPENAI_API_KEY`: required only when `EMBEDDING_PROVIDER=openai`
+- `OFFERS_ZIPS`: scraper only; comma-separated ZIP codes whose regional offers are scraped (default `92708`)
+- `SCRAPER_MIN_VEHICLES`, `SCRAPER_MIN_OFFERS`: scraper safety thresholds (defaults 10 and 1)
+- `LOG_LEVEL`: scraper log level (`debug`, `info`, `warn`, `error`)
+
+## Daily scraper
+
+The [scraper/](scraper) folder keeps the database in sync with hyundaiusa.com once a day. It uses the Playwright library (headless Chromium), `pg` and `pgvector`.
+
+### How it works
+
+1. **Scrape (API first).** hyundaiusa.com loads its data from JSON endpoints, so the scraper calls them directly through the browser context (same cookies and user agent as a visitor):
+   - `byo.build.json`: current models, model year, body style, starting MSRP, image
+   - `buildoptions.byo-options.json?model=…`: trims, trim prices, horsepower, MPG, seats, drivetrain
+   - `incentiveAws.featuredOfferByZip.service?zip=…`: lease, APR and cash offers plus special programs, with validity dates
+
+   Upcoming launches and concepts have no API and are read from the vehicles page DOM. If the model list API fails, the model cards in the DOM are used as a fallback. Requests use a realistic user agent, a random 1.5–3.5 s delay, timeouts, and retries with exponential backoff.
+2. **Validate.** Each record is sanity-checked (year, prices, URLs, dates). The run **aborts before writing anything** (exit code 1) if there are zero or too few vehicles, too many invalid records or failed requests, or if it would deactivate more than 30% of the catalog or shrink offers by more than 80%.
+3. **Detect changes.** A SHA-256 `content_hash` of each record's canonical JSON is compared with the stored hash. New rows are inserted, changed rows updated (`last_updated` set), unchanged rows left alone. Rows no longer on the site get `is_active = false`. Deactivation only applies to sources that were read completely, so a failed page can never hide existing rows.
+4. **Embed.** Only new or changed rows are embedded, in batches, with 429/5xx retries that honour `Retry-After`. The embedding provider, model and dimensions are part of the hash, so changing them re-embeds everything once.
+5. **Write.** One transaction per batch of 25 upserts; deactivations run in their own transaction. Neon cold starts are handled with a connection retry.
+6. **Report.** JSON-line logs, a final summary (pages scraped and failed; records scanned, added, updated, unchanged, deactivated, failed), `artifacts/summary.json`, a row in `scrape_runs`, and a table on the GitHub Actions run page.
+
+Vehicle IDs are stable keys mapped from each model's page slug in `vehicleIdOverrides` in [scraper/config.ts](scraper/config.ts) (for example `tucson` → `tucson-2026`), so a model-year rollover updates the same row instead of creating a new one. The `year` column holds the real model year. Curated content in [src/data/hyundaiData.ts](src/data/hyundaiData.ts) (FAQs, safety features, awards) is kept and merged under the scraped prices, trims and specs.
+
+### Database migration
+
+[server/sql/002_scraper_sync.sql](server/sql/002_scraper_sync.sql) is idempotent and runs automatically, from the scraper and at API startup. It adds:
+
+- `vehicle_catalog`: `content_hash`, `is_active`, `last_updated`, `last_seen_at`, `source_url`, and a partial index on active rows
+- `vehicle_offers`: one row per offer (`region`, `model_year`, `offer_type`, `amount`, `apr`, `term_months`, `monthly_payment`, `due_at_signing`, `valid_from`, `valid_to`, embedding, hash, `is_active`)
+- `scrape_runs`: one summary row per run
+
+The API, the chatbot's SQL and vector search, and the agent's vehicle validation only see `is_active` rows.
+
+### Run locally
+
+```powershell
+npx playwright install chromium   # once
+npm run scrape:dry-run            # scrape + diff, no embeddings and no writes
+npm run scrape                    # full run
+npm run scrape:discover           # list the JSON endpoints the pages call today
+```
+
+The scraper reads `.env` when it exists. `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` **must match the API server's values**, because stored vectors and query vectors have to share the same space. The recommended production setting is `EMBEDDING_PROVIDER=openai`, `EMBEDDING_MODEL=text-embedding-3-small`, `EMBEDDING_DIMENSIONS=256` (OpenAI returns 256-dimension vectors natively, so the existing `vector(256)` columns are unchanged).
+
+### GitHub Actions
+
+[.github/workflows/scrape.yml](.github/workflows/scrape.yml) runs at 02:00 UTC daily and on demand (**Actions → Daily Hyundai scrape → Run workflow**, with an optional dry run). Runs never overlap (concurrency group), time out after 30 minutes, and upload logs, screenshots and HTML of failing pages as an artifact on failure.
+
+Add these under **Settings → Secrets and variables → Actions**:
+
+| Name | Type | Value |
+|---|---|---|
+| `DATABASE_URL` | Secret | Neon **pooled** connection string (host contains `-pooler`, keep `?sslmode=require`) |
+| `OPENAI_API_KEY` | Secret | OpenAI key used for embeddings |
+| `OFFERS_ZIPS` | Variable (optional) | e.g. `92708,10001,60601` to sample offers from more regions |
+
+The workflow sets the embedding provider, model and dimensions itself. Keep them in sync with the server's environment.
+
+### When the site changes
+
+1. Run `npm run scrape:discover` (optionally with extra URLs: `npm run scrape:discover -- https://www.hyundaiusa.com/us/en/vehicles/tucson`) and look for the JSON endpoints in the table or in `artifacts/discovery.json`.
+2. Update the endpoint, selector or ID mapping in [scraper/config.ts](scraper/config.ts); this is the only file with site-specific URLs and selectors.
+3. If the JSON shape changed, adjust the field mapping in [scraper/extractors/vehicles.ts](scraper/extractors/vehicles.ts) or [scraper/extractors/offers.ts](scraper/extractors/offers.ts) (types at the top of each file).
+4. Run `npm run scrape:dry-run` and check the "change plan" log line before a real run.
+5. Failed runs upload screenshots and HTML of failing pages; download them from the workflow run's artifacts.
+
+### Frontend data source
+
+The React app renders the bundled catalog immediately, then replaces it with `GET /api/catalog/vehicles` ([src/lib/vehicleCatalog.ts](src/lib/vehicleCatalog.ts)). If that request fails, times out (5 s) or returns nothing valid, the bundled data stays. `DATABASE_URL` is only read by the server; the browser only receives vehicle fields. The server keeps the same catalog in memory ([server/catalogStore.ts](server/catalogStore.ts)), refreshed every 5 minutes, so the agent's vehicle validation recognises newly scraped models.
 
 ## Retrieval behavior
 
@@ -142,9 +219,10 @@ The current agent planner follows that rule:
 
 ## Current limitations
 
-- The seeded catalog is still based on the extracted vehicle set, not a broader crawl of pages, FAQs, and content chunks.
+- The bundled static catalog in `src/data/hyundaiData.ts` is only a fallback; live prices, trims and offers come from the daily scraper.
 - The frontend is a prototype clone, not the live Hyundai site.
 - Live DB verification still requires a real Postgres database, but it can be hosted instead of local.
+- Offers are regional; only the ZIP codes in `OFFERS_ZIPS` are sampled.
 
 ## Recommended next steps
 

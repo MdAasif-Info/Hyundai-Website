@@ -1,4 +1,5 @@
-import { vehicles, type Vehicle } from '../data/hyundaiData'
+import { getVehicles as getCatalogVehicles } from './vehicleCatalog'
+import type { Vehicle } from '../data/hyundaiData'
 
 export type SearchHit = {
   vehicle: Vehicle
@@ -167,7 +168,7 @@ export const semanticSearch = (query: string): SearchHit[] => {
   const tokens = tokenize(query)
   const budget = extractMaxBudget(query)
 
-  const hits = vehicles
+  const hits = getCatalogVehicles()
     .map((vehicle) => {
       if (!matchesStructuredConstraints(vehicle, query, budget)) {
         return { vehicle, score: Number.NEGATIVE_INFINITY, reasons: [] }

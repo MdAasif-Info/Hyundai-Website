@@ -26,3 +26,6 @@ server-dist
 *.njsproj
 *.sln
 *.sw?
+
+# Scraper output (logs, summary, failure screenshots)
+artifacts/

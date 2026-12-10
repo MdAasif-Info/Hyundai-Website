@@ -1,6 +1,7 @@
-import { vehicles, type Vehicle, type VehicleCategory } from '../../src/data/hyundaiData.ts'
+import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
 import type { FilterState } from '../../shared/agent.js'
 import { detectVehicleSpecKeys } from '../../src/lib/vehicleSpecs.js'
+import { getCatalogVehicle, getCatalogVehicles, onCatalogChange } from '../catalogStore.js'
 
 type SafetyFeature = NonNullable<Vehicle['safetyFeatures']>[number]
 
@@ -17,7 +18,7 @@ const categoryRoutes: Record<VehicleCategory, string> = {
   'Future Vehicles': '/us/en/future-vehicles',
 }
 
-export const validRoutes = new Set<string>([
+const staticRoutes = [
   '/us/en',
   '/us/en/suvs',
   '/us/en/hybrid-and-ev',
@@ -25,17 +26,28 @@ export const validRoutes = new Set<string>([
   '/us/en/performance',
   '/us/en/future-vehicles',
   '/us/en/vehicles',
-  ...vehicles.map((vehicle) => `/vehicles/${vehicle.id}`),
-])
+]
 
-export const vehicleIds = new Set(vehicles.map((vehicle) => vehicle.id))
+// Kept as Sets (rebuilt in place when the catalog refreshes) so validation can use `.has`.
+export const validRoutes = new Set<string>()
+export const vehicleIds = new Set<string>()
+
+onCatalogChange((vehicles) => {
+  validRoutes.clear()
+  vehicleIds.clear()
+  for (const route of staticRoutes) validRoutes.add(route)
+  for (const vehicle of vehicles) {
+    validRoutes.add(`/vehicles/${vehicle.id}`)
+    vehicleIds.add(vehicle.id)
+  }
+})
 
 export const getRouteForCategory = (category: VehicleCategory) => categoryRoutes[category]
 
-export const getVehicleById = (vehicleId: string) => vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null
+export const getVehicleById = (vehicleId: string) => getCatalogVehicle(vehicleId)
 
 export const filterLocalVehicles = (filters: FilterState) =>
-  vehicles.filter((vehicle) => {
+  getCatalogVehicles().filter((vehicle) => {
     if (filters.body_style) {
       const matchesCollection = vehicle.collections.includes(filters.body_style as VehicleCategory)
       if (!matchesCollection) {
@@ -228,7 +240,7 @@ const extractFeatureAcronym = (value: string) => {
 const buildSafetyFeatureEntries = () => {
   const entries = new Map<string, { canonicalName: string; aliases: string[] }>()
 
-  for (const vehicle of vehicles) {
+  for (const vehicle of getCatalogVehicles()) {
     for (const feature of vehicle.safetyFeatures ?? []) {
       const key = feature.slug || normalizeFeatureText(feature.name)
       const baseName = feature.name.replace(/\s*\([A-Z0-9-]+\)\s*$/, '').trim()
@@ -312,6 +324,7 @@ const overlapsExistingRange = (ranges: Array<{ start: number; end: number }>, st
 
 export const findVehicleMatchesInPrompt = (prompt: string) => {
   const normalizedPrompt = normalizeForMatching(prompt)
+  const vehicles = getCatalogVehicles()
 
   const familyDefaults = new Map<string, Vehicle>()
   for (const vehicle of vehicles) {

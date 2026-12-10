@@ -12,10 +12,10 @@ import {
   chatIntro,
   primaryNav,
   quickPrompts,
-  vehicles,
   type Vehicle,
   type VehicleSpecKey,
 } from './data/hyundaiData'
+import { getVehicles, loadVehicleCatalog, useVehicles } from './lib/vehicleCatalog'
 import { composeChatAnswer } from './lib/semanticSearch'
 import {
   fetchAgentTurn,
@@ -215,7 +215,7 @@ const formatEstimatedCost = (usage: AgentUsage | null | undefined) => {
 
 const findVehiclesByIds = (ids: string[]) =>
   ids
-    .map((vehicleId) => vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null)
+    .map((vehicleId) => getVehicles().find((vehicle) => vehicle.id === vehicleId) ?? null)
     .filter((vehicle): vehicle is Vehicle => Boolean(vehicle))
 
 const sameSuggestions = (left: string[], right: string[]) =>
@@ -254,7 +254,7 @@ const buildContextualSuggestions = ({
   }
 
   if (isDetailRoute && uiState.selected_vehicle) {
-    const selectedVehicle = vehicles.find((vehicle) => vehicle.id === uiState.selected_vehicle) ?? null
+    const selectedVehicle = getVehicles().find((vehicle) => vehicle.id === uiState.selected_vehicle) ?? null
     if (selectedVehicle) {
       return buildFollowUpSuggestions({
         filters: uiState.active_filters,
@@ -263,7 +263,7 @@ const buildContextualSuggestions = ({
     }
   }
 
-  const scopedVehicles = visibleVehicles.length > 0 ? visibleVehicles : vehicles
+  const scopedVehicles = visibleVehicles.length > 0 ? visibleVehicles : getVehicles()
   return buildFollowUpSuggestions({
     category: uiState.active_filters.body_style,
     filters: uiState.active_filters,
@@ -471,6 +471,8 @@ type AuthResolvedOptions = {
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
+  // Scraped catalog from the API; bundled static data until (or unless) it loads.
+  const vehicles = useVehicles()
   const initialPendingResume = readInitialPendingResume()
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [uiState, setUiState] = useState<UIState>(() => buildInitialUiStateFromPathname(location.pathname))
@@ -506,6 +508,11 @@ function App() {
   const suppressWelcomePopupRef = useRef(Boolean(initialPendingResume) || readSuppressBootstrapHistory())
   const manualSyncTimeoutRef = useRef<number | null>(null)
   const pendingSyncRequestRef = useRef<SyncStateRequest | null>(null)
+
+  useEffect(() => {
+    void loadVehicleCatalog()
+  }, [])
+
   const isHomeView =
     uiState.current_page === '/us/en' &&
     uiState.active_filters.body_style === undefined &&
