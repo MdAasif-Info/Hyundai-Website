@@ -59,3 +59,9 @@ create table if not exists scrape_runs (
   status text not null check (status in ('success', 'failed', 'aborted')),
   summary jsonb not null
 );
+
+
+select column_name, data_type
+from information_schema.columns
+where table_name = 'vehicle_catalog'
+order by ordinal_position;
