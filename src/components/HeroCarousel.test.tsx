@@ -45,13 +45,13 @@ describe('HeroCarousel', () => {
     expect(activeSlideLabel()).toBe('1 of 3')
 
     act(() => {
-      vi.advanceTimersByTime(7000)
+      vi.advanceTimersByTime(4000)
     })
     expect(activeSlideLabel()).toBe('2 of 3')
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
     act(() => {
-      vi.advanceTimersByTime(21000)
+      vi.advanceTimersByTime(12000)
     })
     expect(activeSlideLabel()).toBe('2 of 3')
   })

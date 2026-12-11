@@ -10,7 +10,7 @@ import {
   getRouteForCategory,
   isSubjectivePrompt,
 } from './catalog.js'
-import { buildOfferUiAction, detectOfferQuery, summarizeOffers, uniqueVehicleIds } from './offers.js'
+import { buildOfferSuggestions, buildOfferUiAction, detectOfferQuery, summarizeOffers, uniqueVehicleIds } from './offers.js'
 import {
   analyzeExactVehiclePrompt,
   buildConstrainedVehicleResponse,
@@ -119,6 +119,8 @@ const planOffers = async (context: PlanningContext) => {
     body_style: matchedIds.length === 0 ? context.category : undefined,
     offer_type: offerQuery.offerType,
     apr_max: offerQuery.aprMax,
+    term_months: offerQuery.termMonths,
+    monthly_max: offerQuery.monthlyMax,
     limit: 40,
   })
   const vehicleIds = uniqueVehicleIds(hits)
@@ -130,8 +132,9 @@ const planOffers = async (context: PlanningContext) => {
       query: context.prompt,
       ...(vehicleIds.length > 0 ? { vehicle_ids: vehicleIds } : {}),
     },
-    uiAction: hits.length > 0 ? buildOfferUiAction(vehicleIds, singleVehicleId, context.availableTools) : null,
+    uiAction: hits.length > 0 ? buildOfferUiAction(vehicleIds, singleVehicleId, context.availableTools, Boolean(offerQuery.rank)) : null,
     responseText: summarizeOffers(hits, offerQuery, singleVehicleId),
+    suggestions: buildOfferSuggestions(hits, offerQuery, singleVehicleId),
   }
 }
 
@@ -487,7 +490,9 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     currentFilters: uiState.active_filters,
     detectedCategory: context.category,
   })
-  const suggestions = buildFollowUpSuggestions(suggestionContext)
+  // Offer answers come with offer-specific chips; everything else uses the general builder.
+  const plannedSuggestions = plannedAction && 'suggestions' in plannedAction ? plannedAction.suggestions : undefined
+  const suggestions = plannedSuggestions && plannedSuggestions.length >= 2 ? plannedSuggestions : buildFollowUpSuggestions(suggestionContext)
 
   const result = withValidation(uiAction, normalizedRequest, responseText, suggestions, heuristicUsage, intent, toolsCalled, retrieval, highlightedSpecs)
 

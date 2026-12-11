@@ -196,6 +196,7 @@ export const quickPrompts = [
   'Which SUVs are hybrid?',
   'Find performance-focused options',
   'Compare Tucson and Santa Fe',
+  'Show me cars with 0% APR financing',
 ]
 
 export const shoppingActions = [

@@ -781,7 +781,7 @@
 .hero-slide__media img {
   object-fit: cover;
   transform: scale(1.04);
-  transition: transform 7000ms linear;
+  transition: transform 4000ms linear;
 }
 
 .hero-slide.is-active .hero-slide__media img {
@@ -1275,6 +1275,20 @@
   border-radius: 0;
   overflow: visible;
   background: transparent;
+}
+
+/* The whole vehicle image opens the detail page; the hover glow comes from .vehicle-card:hover. */
+.vehicle-visual-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.vehicle-visual-link:focus-visible {
+  outline: 2px solid #22b8ff;
+  outline-offset: 4px;
+  border-radius: 12px;
 }
 
 .vehicle-image.vehicle-image--strip {

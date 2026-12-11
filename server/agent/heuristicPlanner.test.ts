@@ -576,7 +576,42 @@ describe('executeHeuristicAgentTurn offers', () => {
     const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'Any rebates on the Venue?' })
 
     expect(response.ui_action?.type).not.toBe('navigate')
-    expect(response.response).toContain("couldn't find any current cash offers")
+    expect(response.response).toContain("couldn't find any current savings offers")
+  })
+
+  it('handles "0% APR for 60 mo" with a rate and term filter', async () => {
+    vi.mocked(searchOffersSql).mockResolvedValue([
+      offer('santa-fe-2026', 'SANTA FE', { apr: 0, termMonths: 60 }),
+      offer('tucson-2026', 'TUCSON', { apr: 0, termMonths: 60 }),
+    ])
+
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'can you show me cars with 0% APR for 60 mo' })
+
+    expect(vi.mocked(searchOffersSql)).toHaveBeenCalledWith(
+      expect.objectContaining({ offer_type: 'finance', apr_max: 0, term_months: 60, body_style: undefined }),
+    )
+    expect(response.ui_action).toEqual({ type: 'update_vehicle_filters', filters: { ids: ['santa-fe-2026', 'tucson-2026'] } })
+    expect(response.response).toMatch(/^Showing 2 vehicles with current 0% APR financing for 60 months offers/)
+  })
+
+  it('ranks "max savings", highlights the winner and suggests offer follow-ups', async () => {
+    vi.mocked(searchOffersSql).mockResolvedValue([
+      offer('kona-2026', 'KONA', { offerType: 'cash', amount: 1500 }),
+      offer('tucson-2026', 'TUCSON', { offerType: 'cash', amount: 3000 }),
+      offer('venue-2026', 'VENUE', { offerType: 'cash', amount: 500 }),
+    ])
+
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'show me cars with max savings' })
+
+    expect(vi.mocked(searchOffersSql)).toHaveBeenCalledWith(expect.objectContaining({ offer_type: 'cash' }))
+    expect(response.ui_action).toEqual({
+      type: 'update_vehicle_filters',
+      filters: { ids: ['tucson-2026', 'kona-2026', 'venue-2026'] },
+      highlight_vehicle_id: 'tucson-2026',
+    })
+    expect(response.response).toMatch(/^The biggest savings right now: Up to \$3,000 in savings on the 2026 TUCSON/)
+    expect(response.suggestions).toEqual(expect.arrayContaining(['Show me all offers on the TUCSON', 'Compare TUCSON and KONA']))
+    expect(response.suggestions.join(' ')).not.toMatch(/biggest savings/)
   })
 
   it('does not treat "what does X offer" as an offer question', async () => {

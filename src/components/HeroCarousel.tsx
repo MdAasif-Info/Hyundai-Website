@@ -3,13 +3,10 @@ import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } fro
 import { Link } from 'react-router-dom'
 import type { HeroSlide } from '../../shared/hero'
 
-const AUTOPLAY_MS = 7000
+const AUTOPLAY_MS = 4000
 const SWIPE_THRESHOLD_PX = 50
 
 type HeroCarouselProps = Readonly<{ slides: HeroSlide[] }>
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function SlideCta({ slide }: Readonly<{ slide: HeroSlide }>) {
   if (!slide.ctaHref || !slide.ctaLabel) return null
@@ -27,7 +24,8 @@ function SlideCta({ slide }: Readonly<{ slide: HeroSlide }>) {
 
 function HeroCarouselComponent({ slides }: HeroCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0)
-  const [isPlaying, setIsPlaying] = useState(() => !prefersReducedMotion())
+  // Always starts playing; visitors can pause with the control.
+  const [isPlaying, setIsPlaying] = useState(true)
   const [isInteracting, setIsInteracting] = useState(false)
   // Images are only requested once a slide is active or next up, then kept.
   const [loaded, setLoaded] = useState<Set<number>>(() => new Set([0, 1]))

@@ -88,6 +88,13 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
           },
           offer_type: { type: "string", enum: ["lease", "finance", "cash", "special_program"] },
           apr_max: { type: "number", description: "Optional. Only finance offers at or below this APR, e.g. 0 for \"0% APR\"." },
+          term_months: { type: "number", description: "Optional. Only offers with this term, e.g. 60 for \"for 60 months\"." },
+          monthly_payment_max: { type: "number", description: "Optional. Only lease offers at or below this monthly payment." },
+          rank: {
+            type: "string",
+            enum: ["max_savings", "lowest_payment", "lowest_apr"],
+            description: "Optional. Set when the user asks for the biggest savings, cheapest lease or lowest APR; results come best-first.",
+          },
           limit: { type: "number" },
         },
       },

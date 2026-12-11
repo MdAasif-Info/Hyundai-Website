@@ -70,7 +70,11 @@ function VehicleCardComponent({
         ) : null}
       </div>
 
-      <div className="vehicle-visual vehicle-visual--strip">
+      <Link
+        className="vehicle-visual vehicle-visual--strip vehicle-visual-link"
+        to={`/vehicles/${vehicle.id}`}
+        aria-label={`View ${vehicle.year} ${vehicle.model} details`}
+      >
         {vehicle.sourceImageUrl ? (
           <img
             className="vehicle-image vehicle-image--strip"
@@ -83,7 +87,7 @@ function VehicleCardComponent({
           <div className="vehicle-silhouette vehicle-silhouette--strip" />
         )}
         <div className="vehicle-reflection" aria-hidden="true" />
-      </div>
+      </Link>
 
       <div className="vehicle-actions vehicle-actions--strip">
         <Link to={`/vehicles/${vehicle.id}`}>

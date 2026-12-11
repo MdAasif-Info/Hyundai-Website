@@ -7,8 +7,9 @@ import { estimateModelCostUsd } from '../config/modelPricing.js'
 import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
-import { searchOffersSql, searchVehicles as searchSemanticVehicles, searchVehiclesSql, type OfferSearchFilters } from '../storage.js'
+import { searchOffersSql, searchVehicles as searchSemanticVehicles, searchVehiclesSql, type OfferSearchHit } from '../storage.js'
 import { describeOffer } from '../../shared/offers.js'
+import { buildOfferSuggestions, uniqueVehicleIds, type OfferQuery } from './offers.js'
 import { getPlannerToolSchemas } from '../planner/toolSchemas.js'
 import { buildPlannerSystemPrompt } from '../prompts/plannerPrompt.js'
 import { rerankCandidateIds } from '../retrieval/candidateReranker.js'
@@ -76,6 +77,8 @@ type ToolExecutionContext = {
   validation: AgentTurnResponse['validation']
   usage: AgentUsage
   toolMemory: ToolMemory | null
+  /** Last searchOffers call this turn, used to build offer follow-up suggestions. */
+  offerSearch?: { hits: OfferSearchHit[]; query: OfferQuery; singleVehicleId?: string }
 }
 
 type NormalizedAgentTurnRequest = AgentTurnRequest & { ui_state: UIState; conversation_id: string }
@@ -410,21 +413,35 @@ const executeKnowledgeSearch = async (args: Record<string, unknown>, context: To
 }
 
 const offerTypes = new Set(['lease', 'finance', 'cash', 'special_program'])
+const offerRanks = new Set(['max_savings', 'lowest_payment', 'lowest_apr'])
 
 const executeOfferSearch = async (args: Record<string, unknown>, context: ToolExecutionContext) => {
   const offerType = readString(args.offer_type)
+  const readOptionalNumber = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
+  const vehicleIdArgs = readStringArray(args.vehicle_ids)
+  const query: OfferQuery = {
+    offerType: offerTypes.has(offerType) ? (offerType as OfferQuery['offerType']) : undefined,
+    aprMax: readOptionalNumber(args.apr_max),
+    termMonths: readOptionalNumber(args.term_months),
+    monthlyMax: readOptionalNumber(args.monthly_payment_max),
+    rank: offerRanks.has(readString(args.rank)) ? (readString(args.rank) as OfferQuery['rank']) : undefined,
+  }
   const hits = await searchOffersSql({
-    vehicle_ids: readStringArray(args.vehicle_ids),
+    vehicle_ids: vehicleIdArgs,
     body_style: readString(args.body_style) || undefined,
-    offer_type: offerTypes.has(offerType) ? (offerType as OfferSearchFilters['offer_type']) : undefined,
-    apr_max: typeof args.apr_max === 'number' && Number.isFinite(args.apr_max) ? args.apr_max : undefined,
+    offer_type: query.offerType,
+    apr_max: query.aprMax,
+    term_months: query.termMonths,
+    monthly_max: query.monthlyMax,
     limit: readNumber(args.limit, 20),
   })
-  const vehicleIds = [...new Set(hits.map((hit) => hit.vehicleId))]
+  const vehicleIds = uniqueVehicleIds(hits)
   context.retrieval.sql_vehicle_ids = vehicleIds
+  context.offerSearch = { hits, query, singleVehicleId: vehicleIdArgs.length === 1 ? vehicleIdArgs[0] : undefined }
 
   return {
     ok: true,
+    // Best deal first: use vehicle_ids[0] as highlight_vehicle_id when the user asked for the best/biggest/lowest.
     vehicle_ids: vehicleIds,
     offers: hits.map((hit) => ({
       vehicle_id: hit.vehicleId,
@@ -450,13 +467,15 @@ const executeTool = async (call: OpenAIToolCall, context: ToolExecutionContext):
       currentFilters: context.request.ui_state.active_filters,
       detectedCategory: (args.intent as AgentIntent | undefined)?.filters?.body_style,
     })
-    const suggestions = buildFollowUpSuggestions(suggestionContext)
+    const suggestions = context.offerSearch
+      ? buildOfferSuggestions(context.offerSearch.hits, context.offerSearch.query, context.offerSearch.singleVehicleId)
+      : []
     return {
       type: 'final',
       value: {
         intent: args.intent as AgentIntent,
         response: readString(args.response),
-        suggestions,
+        suggestions: suggestions.length >= 2 ? suggestions : buildFollowUpSuggestions(suggestionContext),
       },
     }
   }

@@ -254,6 +254,10 @@ const buildQuestionTopicSuggestions = (facts: BuilderFacts) => {
   const suggestions: string[] = []
   const categoryLabel = buildCategoryLabel(facts.category)
 
+  // Offer chip for a vehicle in the result set that has a current deal (DB catalog only).
+  const vehicleWithOffer = facts.vehicles.find((vehicle) => (vehicle.offers?.length ?? 0) > 0)
+  addIf(suggestions, vehicleWithOffer ? `Any deals on the ${vehicleWithOffer.model}?` : undefined)
+
   addIf(
     suggestions,
     facts.suggestedSafetyFeatureName

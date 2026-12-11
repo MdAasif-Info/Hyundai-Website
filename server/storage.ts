@@ -1461,6 +1461,10 @@ export type OfferSearchFilters = {
   body_style?: string
   /** Only finance offers at or below this APR, e.g. 0 for "0% APR". */
   apr_max?: number
+  /** Only offers with exactly this term, e.g. 60. */
+  term_months?: number
+  /** Only lease offers at or below this monthly payment. */
+  monthly_max?: number
   limit?: number
 }
 
@@ -1494,10 +1498,12 @@ export const searchOffersSql = async (filters: OfferSearchFilters): Promise<Offe
           and ($1::text[] is null or o.vehicle_id = any($1::text[]))
           and ($2::text is null or o.offer_type = $2)
           and ($4::numeric is null or (o.offer_type = 'finance' and o.apr <= $4))
+          and ($5::int is null or o.term_months = $5)
+          and ($6::numeric is null or (o.offer_type = 'lease' and o.monthly_payment <= $6))
         order by ${offerTypeRank}, o.apr asc nulls last, o.monthly_payment asc nulls last, o.amount desc nulls last
         limit $3
       `,
-      [vehicleIds, filters.offer_type ?? null, limit, filters.apr_max ?? null],
+      [vehicleIds, filters.offer_type ?? null, limit, filters.apr_max ?? null, filters.term_months ?? null, filters.monthly_max ?? null],
     )
     return result.rows.map((row) => ({ ...toVehicleOffer(row), vehicleId: row.vehicle_id, model: row.model }))
   } catch {
@@ -1507,6 +1513,12 @@ export const searchOffersSql = async (filters: OfferSearchFilters): Promise<Offe
         (vehicle.offers ?? [])
           .filter((offer) => !filters.offer_type || offer.offerType === filters.offer_type)
           .filter((offer) => filters.apr_max === undefined || (offer.offerType === 'finance' && offer.apr !== null && offer.apr <= filters.apr_max))
+          .filter((offer) => filters.term_months === undefined || offer.termMonths === filters.term_months)
+          .filter(
+            (offer) =>
+              filters.monthly_max === undefined ||
+              (offer.offerType === 'lease' && offer.monthlyPayment !== null && offer.monthlyPayment <= filters.monthly_max),
+          )
           .map((offer) => ({ ...offer, vehicleId: vehicle.id, model: vehicle.model })),
       )
       .slice(0, limit)

@@ -83,6 +83,8 @@ price range).`
   call searchOffers (with vehicle_ids for named vehicles, offer_type when stated). Only quote
   offer numbers and dates returned by searchOffers, mention that offers are regional, then
   navigate to /vehicles/<id> for a single vehicle or narrow the grid to the returned vehicle_ids.
+  For "biggest savings" / "cheapest lease" / "lowest APR", pass rank and add highlight_vehicle_id set to
+  the first returned vehicle_id. For "0% APR for 60 months" pass apr_max=0 and term_months=60.
 
 ## Output
 After any tool calls you make, produce a final response consisting of:
