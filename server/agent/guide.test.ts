@@ -87,7 +87,8 @@ describe('runGuide', () => {
 
     expect(done.guide.step).toBeNull()
     expect(done.guide.top_vehicle_id).toBe(cheapest.id)
-    expect(done.uiAction).toMatchObject({ type: 'update_vehicle_filters', highlight_vehicle_id: cheapest.id })
+    expect(done.guide.vehicle_ids).toEqual([cheapest.id])
+    expect(done.uiAction).toMatchObject({ type: 'update_vehicle_filters', filters: { ids: [cheapest.id] }, highlight_vehicle_id: cheapest.id })
     expect(done.response).toContain(`the ${cheapest.year} ${cheapest.model} is your best match`)
     expect(done.suggestions).toContain('Guide me again')
   })

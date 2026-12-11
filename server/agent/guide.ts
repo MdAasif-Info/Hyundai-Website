@@ -358,17 +358,19 @@ export const runGuide = (state: GuideState): GuideResult => {
   const ranked = rankVehicles(matches, lastAnswer(state.answers, 'priority')?.values[0])
   const [top, second] = ranked
   const offer = headlineOffer(top.offers)
+  const others = ranked.length - 1
   const response = [
     `Based on your answers, the ${top.year} ${top.model} is your best match: ${vehicleFacts(top)}.`,
     offer ? `Current offer: ${describeOffer(offer)}.` : '',
-    ranked.length > 1 ? `${ranked.length} models fit your criteria; your top pick is highlighted in the grid.` : '',
+    others > 0 ? `${others} other model${others === 1 ? ' also fits' : 's also fit'} your criteria; ask me to compare them anytime.` : '',
   ]
     .filter(Boolean)
     .join(' ')
 
   return {
-    guide: { ...base, step: null, vehicle_ids: ranked.map((vehicle) => vehicle.id), top_vehicle_id: top.id },
-    uiAction: { type: 'update_vehicle_filters', filters: { ...filters, ids: ranked.map((vehicle) => vehicle.id) }, highlight_vehicle_id: top.id },
+    guide: { ...base, step: null, vehicle_ids: [top.id], top_vehicle_id: top.id },
+    // The grid shows only the recommended vehicle.
+    uiAction: { type: 'update_vehicle_filters', filters: { ...filters, ids: [top.id] }, highlight_vehicle_id: top.id },
     response,
     suggestions: [
       `Show me the ${top.model}`,
