@@ -625,12 +625,23 @@ describe('executeHeuristicAgentTurn seats and drivetrain', () => {
   it.each([
     ['which cars have AWD', { drivetrain: 'AWD' }, 'Showing Hyundai vehicles with AWD available.'],
     ['which cars have 7 seater', { seats_min: 7 }, 'Showing Hyundai vehicles with 7+ seats.'],
-    ['show me seven seater SUVs under $50k', { body_style: 'SUVs', price_max: 50000, seats_min: 7 }, 'Showing Hyundai SUVs under $50,000 vehicles with 7+ seats.'],
+    ['show me seven seater SUVs under $50k', { body_style: 'SUVs', price_max: 50000, seats_min: 7 }, 'Showing Hyundai SUVs under $50,000 with 7+ seats.'],
   ])('%s', async (prompt, filters, text) => {
     const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt })
 
     expect(response.ui_action).toEqual({ type: 'update_vehicle_filters', filters })
     expect(response.response).toBe(text)
+  })
+
+  it('keeps the current category and adds the seat filter', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'which cars have 7 seater',
+      ui_state: { ...baseUiState, current_page: '/us/en/suvs', active_filters: { body_style: 'SUVs' } },
+    })
+
+    expect(response.ui_action).toEqual({ type: 'update_vehicle_filters', filters: { body_style: 'SUVs', seats_min: 7 } })
+    expect(response.response).toBe('Showing Hyundai SUVs with 7+ seats.')
   })
 
   it('drops a pinned vehicle set so the question covers the whole lineup', async () => {

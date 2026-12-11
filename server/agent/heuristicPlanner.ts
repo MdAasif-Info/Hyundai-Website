@@ -72,22 +72,15 @@ type PlanningContext = {
 type NormalizedAgentTurnRequest = AgentTurnRequest & { ui_state: UIState; conversation_id: string }
 
 const buildFilterResponse = (filters: FilterState) => {
-  const phrases: string[] = []
-  if (filters.body_style) {
-    phrases.push(filters.body_style)
-  }
-  if (filters.fuel) {
-    phrases.push(filters.fuel.toLowerCase())
-  }
-  if (filters.price_max !== undefined) {
-    phrases.push(`under $${filters.price_max.toLocaleString()}`)
-  }
+  const noun = filters.body_style ?? 'vehicles'
+  const fuel = filters.fuel ? ` (${filters.fuel.toLowerCase()})` : ''
+  const price = filters.price_max !== undefined ? ` under $${filters.price_max.toLocaleString()}` : ''
   const extras = [
     filters.seats_min !== undefined ? `${filters.seats_min}+ seats` : '',
     filters.drivetrain ? `${filters.drivetrain} available` : '',
   ].filter(Boolean)
   const withClause = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
-  return `Showing Hyundai ${[...phrases, 'vehicles'].join(' ')}${withClause}.`
+  return `Showing Hyundai ${noun}${fuel}${price}${withClause}.`
 }
 
 const buildFilterSet = (context: PlanningContext): FilterState => {

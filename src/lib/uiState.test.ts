@@ -9,6 +9,19 @@ import {
 } from './uiState'
 
 describe('deriveVisibleVehicles', () => {
+  it('keeps seat and drivetrain filters that come with a body style', () => {
+    const onSuvPage = { ...initialUiState, active_filters: { body_style: 'SUVs' } }
+    const next = applyUiAction(onSuvPage, {
+      type: 'update_vehicle_filters',
+      filters: { body_style: 'SUVs', seats_min: 7, drivetrain: 'AWD' },
+    })
+
+    expect(next.active_filters).toEqual({ body_style: 'SUVs', seats_min: 7, drivetrain: 'AWD' })
+    const visible = deriveVisibleVehicles(vehicles, next)
+    expect(visible.length).toBeGreaterThan(0)
+    expect(visible.every((vehicle) => (vehicle.seating ?? 0) >= 7)).toBe(true)
+  })
+
   it('filters by minimum seats and drivetrain', () => {
     const withSeats = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { seats_min: 7 } })
     const withAwd = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { drivetrain: 'AWD' } })

@@ -146,11 +146,11 @@ export const applyUiAction = (uiState: UIState, action: UIAction | null): UIStat
       }
     }
     case 'update_vehicle_filters':
+      // A body-style-only action switches category and resets the other filters.
+      // Any other filter key (fuel, price, ids, seats, drivetrain, feature…) must be kept.
       if (
         action.filters.body_style !== undefined &&
-        action.filters.fuel === undefined &&
-        action.filters.price_max === undefined &&
-        action.filters.ids === undefined
+        Object.entries(action.filters).every(([key, value]) => key === 'body_style' || value === undefined)
       ) {
         return {
           ...uiState,
