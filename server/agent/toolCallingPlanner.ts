@@ -243,6 +243,8 @@ const hasOwnValues = (filters: PlannerFilterState) =>
   filters.fuel !== undefined ||
   filters.price_max !== undefined ||
   filters.feature_query !== undefined ||
+  filters.seats_min !== undefined ||
+  filters.drivetrain !== undefined ||
   (filters.ids !== undefined && filters.ids.length > 0)
 
 const readSearchVehicleFilters = (args: Record<string, unknown>): PlannerFilterState => {
@@ -251,12 +253,16 @@ const readSearchVehicleFilters = (args: Record<string, unknown>): PlannerFilterS
   const ids = readStringArray(args.ids)
   const priceMax = typeof args.price_max === 'number' ? args.price_max : undefined
   const featureQuery = readString(args.feature_query)
+  const seatsMin = typeof args.seats_min === 'number' && Number.isInteger(args.seats_min) ? args.seats_min : undefined
+  const drivetrain = readString(args.drivetrain)
 
   return {
     ...(bodyStyle ? { body_style: bodyStyle } : {}),
     ...(fuel === 'Gas' || fuel === 'Hybrid' || fuel === 'Electric' ? { fuel } : {}),
     ...(priceMax !== undefined ? { price_max: priceMax } : {}),
     ...(featureQuery ? { feature_query: featureQuery } : {}),
+    ...(seatsMin !== undefined ? { seats_min: seatsMin } : {}),
+    ...(drivetrain === 'AWD' || drivetrain === 'FWD' || drivetrain === 'RWD' ? { drivetrain } : {}),
     ...(ids.length > 0 ? { ids } : {}),
   }
 }

@@ -9,6 +9,18 @@ import {
 } from './uiState'
 
 describe('deriveVisibleVehicles', () => {
+  it('filters by minimum seats and drivetrain', () => {
+    const withSeats = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { seats_min: 7 } })
+    const withAwd = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { drivetrain: 'AWD' } })
+
+    expect(withSeats.length).toBeGreaterThan(0)
+    expect(withSeats.every((vehicle) => (vehicle.seating ?? 0) >= 7)).toBe(true)
+    expect(withSeats.length).toBeLessThan(vehicles.length)
+    expect(withAwd.length).toBeGreaterThan(0)
+    expect(withAwd.every((vehicle) => /AWD|HTRAC|all-wheel/i.test(vehicle.drivetrain ?? ''))).toBe(true)
+    expect(withAwd.length).toBeLessThan(vehicles.length)
+  })
+
   it('filters and sorts visible vehicles from UI state', () => {
     const visible = deriveVisibleVehicles(vehicles, {
       ...initialUiState,

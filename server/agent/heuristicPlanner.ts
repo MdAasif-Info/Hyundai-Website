@@ -2,8 +2,10 @@ import type { AgentTurnRequest, AgentTurnResponse, FilterState, UIAction, UIStat
 import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import {
   detectCategory,
+  detectDrivetrain,
   detectFuel,
   detectPriceMax,
+  detectSeatsMin,
   filterLocalVehicles,
   findVehicleMatchesInPrompt,
   detectSortOption,
@@ -62,6 +64,8 @@ type PlanningContext = {
   category: ReturnType<typeof detectCategory>
   fuel: ReturnType<typeof detectFuel>
   priceMax: number | undefined
+  seatsMin: number | undefined
+  drivetrain: ReturnType<typeof detectDrivetrain>
   sortOption: string | undefined
 }
 
@@ -78,7 +82,12 @@ const buildFilterResponse = (filters: FilterState) => {
   if (filters.price_max !== undefined) {
     phrases.push(`under $${filters.price_max.toLocaleString()}`)
   }
-  return `Showing Hyundai ${phrases.join(' ')} vehicles.`
+  const extras = [
+    filters.seats_min !== undefined ? `${filters.seats_min}+ seats` : '',
+    filters.drivetrain ? `${filters.drivetrain} available` : '',
+  ].filter(Boolean)
+  const withClause = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
+  return `Showing Hyundai ${[...phrases, 'vehicles'].join(' ')}${withClause}.`
 }
 
 const buildFilterSet = (context: PlanningContext): FilterState => {
@@ -91,6 +100,16 @@ const buildFilterSet = (context: PlanningContext): FilterState => {
   }
   if (context.priceMax !== undefined) {
     filters.price_max = context.priceMax
+  }
+  if (context.seatsMin !== undefined || context.drivetrain) {
+    // "Which cars have AWD / 7 seats?" asks about the lineup, not the vehicles currently pinned by id.
+    delete filters.ids
+  }
+  if (context.seatsMin !== undefined) {
+    filters.seats_min = context.seatsMin
+  }
+  if (context.drivetrain) {
+    filters.drivetrain = context.drivetrain
   }
 
   if (isSubjectivePrompt(context.prompt) && context.request.ui_state.active_filters.ids && !filters.ids) {
@@ -187,7 +206,7 @@ const planFilterAction = async (context: PlanningContext) => {
     return null
   }
 
-  if (!(context.priceMax !== undefined || context.fuel || context.category)) {
+  if (!(context.priceMax !== undefined || context.fuel || context.category || context.seatsMin !== undefined || context.drivetrain)) {
     return null
   }
   if (!canUse(context.availableTools, 'update_vehicle_filters')) {
@@ -205,7 +224,11 @@ const planFilterAction = async (context: PlanningContext) => {
   }
 
   const isPureCategoryNavigation =
-    context.category && context.priceMax === undefined && context.fuel === undefined
+    context.category &&
+    context.priceMax === undefined &&
+    context.fuel === undefined &&
+    context.seatsMin === undefined &&
+    context.drivetrain === undefined
 
   const exactVehicleAnalysis = analyzeExactVehiclePrompt(context.prompt, context.request.input_source)
   const singleVehicleMatch = exactVehicleAnalysis.singleVehicleMatch
@@ -458,6 +481,8 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     category: categorySelection ?? detectCategory(prompt),
     fuel: normalizedRequest.input_source?.type === 'category_button' ? undefined : detectFuel(prompt),
     priceMax: detectPriceMax(prompt),
+    seatsMin: detectSeatsMin(prompt),
+    drivetrain: detectDrivetrain(prompt),
     sortOption: detectSortOption(prompt),
   }
 

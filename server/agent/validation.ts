@@ -17,7 +17,18 @@ const validateNavigate = (uiAction: Extract<UIAction, { type: 'navigate' }>, err
   }
 }
 
+const allowedDrivetrains = new Set(['AWD', 'FWD', 'RWD'])
+
 const validateFilterAction = (uiAction: Extract<UIAction, { type: 'update_vehicle_filters' }>, errors: string[]) => {
+  if (
+    uiAction.filters.seats_min !== undefined &&
+    (!Number.isInteger(uiAction.filters.seats_min) || uiAction.filters.seats_min < 2 || uiAction.filters.seats_min > 9)
+  ) {
+    errors.push(`seats_min ${uiAction.filters.seats_min} must be a whole number between 2 and 9.`)
+  }
+  if (uiAction.filters.drivetrain && !allowedDrivetrains.has(uiAction.filters.drivetrain)) {
+    errors.push(`Drivetrain filter ${uiAction.filters.drivetrain} is not allowed.`)
+  }
   if (uiAction.filters.fuel && !allowedFuelValues.has(uiAction.filters.fuel)) {
     errors.push(`Fuel filter ${uiAction.filters.fuel} is not allowed.`)
   }

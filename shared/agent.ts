@@ -7,7 +7,23 @@ export type FilterState = {
   price_max?: number
   ids?: string[]
   feature_query?: string
+  /** Minimum seating capacity, e.g. 7 for "7 seater" / "three rows". */
+  seats_min?: number
+  /** Required drivetrain availability, e.g. AWD. */
+  drivetrain?: Drivetrain
 }
+
+export type Drivetrain = 'AWD' | 'FWD' | 'RWD'
+
+/** Shared by the server filters and the browser grid so both always agree. */
+export const vehicleHasDrivetrain = (available: string | undefined, wanted: Drivetrain) => {
+  if (!available) return false
+  if (wanted === 'AWD') return /\b(awd|htrac|all[- ]wheel)\b/i.test(available)
+  if (wanted === 'FWD') return /\b(fwd|front[- ]wheel)\b/i.test(available)
+  return /\b(rwd|rear[- ]wheel)\b/i.test(available)
+}
+
+export const vehicleHasSeats = (seating: number | undefined, seatsMin: number) => (seating ?? 5) >= seatsMin
 
 export type UIState = {
   current_page: string

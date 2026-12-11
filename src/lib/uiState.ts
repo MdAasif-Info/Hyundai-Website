@@ -1,5 +1,5 @@
 import type { Vehicle } from '../data/hyundaiData.js'
-import type { UIAction, UIState } from '../../shared/agent.js'
+import { vehicleHasDrivetrain, vehicleHasSeats, type UIAction, type UIState } from '../../shared/agent.js'
 
 export const HOME_ROUTE = '/us/en'
 
@@ -100,6 +100,14 @@ export const deriveVisibleVehicles = (vehicles: Vehicle[], uiState: UIState) => 
     }
 
     if (filters.ids && filters.ids.length > 0 && !filters.ids.includes(vehicle.id)) {
+      return false
+    }
+
+    if (filters.seats_min !== undefined && !vehicleHasSeats(vehicle.seating, filters.seats_min)) {
+      return false
+    }
+
+    if (filters.drivetrain && !vehicleHasDrivetrain(vehicle.drivetrain, filters.drivetrain)) {
       return false
     }
 

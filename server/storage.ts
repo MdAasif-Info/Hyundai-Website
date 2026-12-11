@@ -1319,7 +1319,9 @@ export const searchVehicles = async (query: string, limit = 4) => {
 }
 
 export const searchVehiclesSql = async (filters: FilterState, limit = 24) => {
-  if (filters.feature_query) {
+  // Seats, drivetrain and safety features live in the catalog document, which the
+  // in-memory catalog (loaded from vehicle_catalog) already filters on.
+  if (filters.feature_query || filters.seats_min !== undefined || filters.drivetrain) {
     return localFilterVehicles(filters, limit)
   }
 

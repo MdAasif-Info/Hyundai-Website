@@ -1,5 +1,5 @@
 import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
-import type { FilterState } from '../../shared/agent.js'
+import { vehicleHasDrivetrain, vehicleHasSeats, type Drivetrain, type FilterState } from '../../shared/agent.js'
 import { detectVehicleSpecKeys } from '../../src/lib/vehicleSpecs.js'
 import { getCatalogVehicle, getCatalogVehicles, onCatalogChange } from '../catalogStore.js'
 
@@ -64,6 +64,14 @@ export const filterLocalVehicles = (filters: FilterState) =>
     }
 
     if (filters.ids && filters.ids.length > 0 && !filters.ids.includes(vehicle.id)) {
+      return false
+    }
+
+    if (filters.seats_min !== undefined && !vehicleHasSeats(vehicle.seating, filters.seats_min)) {
+      return false
+    }
+
+    if (filters.drivetrain && !vehicleHasDrivetrain(vehicle.drivetrain, filters.drivetrain)) {
       return false
     }
 
@@ -410,7 +418,8 @@ export const isVehicleSpecPrompt = (prompt: string) => detectVehicleSpecKeys(pro
 
 export const detectFuel = (prompt: string): FilterState['fuel'] | undefined => {
   const normalized = prompt.toLowerCase()
-  if (normalized.includes('electric') || normalized.includes('ev')) {
+  // Word match so "seven", "every" or "level" don't count as "EV".
+  if (/\belectric\b|\bevs?\b/.test(normalized)) {
     return 'Electric'
   }
   if (normalized.includes('hybrid')) {
@@ -419,6 +428,30 @@ export const detectFuel = (prompt: string): FilterState['fuel'] | undefined => {
   if (normalized.includes('gas')) {
     return 'Gas'
   }
+  return undefined
+}
+
+const seatWords: Record<string, number> = { two: 2, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 }
+
+/** "7 seater", "seven seats", "8-passenger", "three rows" -> minimum seats. */
+export const detectSeatsMin = (prompt: string) => {
+  const normalized = prompt.toLowerCase()
+  if (/\b(three|3)[- ]?rows?\b|\bthird[- ]row\b/.test(normalized)) {
+    return 7
+  }
+  const match = /\b(\d|two|four|five|six|seven|eight|nine)\s*[- ]?\s*(seater|seats?|seating|passengers?)\b/.exec(normalized)
+  if (!match) {
+    return undefined
+  }
+  const seats = seatWords[match[1]] ?? Number(match[1])
+  return seats >= 2 && seats <= 9 ? seats : undefined
+}
+
+export const detectDrivetrain = (prompt: string): Drivetrain | undefined => {
+  const normalized = prompt.toLowerCase()
+  if (/\b(awd|4wd|all[- ]wheel[- ]drive|four[- ]wheel[- ]drive|htrac)\b/.test(normalized)) return 'AWD'
+  if (/\b(fwd|front[- ]wheel[- ]drive)\b/.test(normalized)) return 'FWD'
+  if (/\b(rwd|rear[- ]wheel[- ]drive)\b/.test(normalized)) return 'RWD'
   return undefined
 }
 

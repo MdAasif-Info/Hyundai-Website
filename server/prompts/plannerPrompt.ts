@@ -66,7 +66,7 @@ price range).`
 
 ## How to decide which retrieval tool(s) to call
 - Query has concrete filterable constraints (price, body style, seating, fuel type,
-  drivetrain, year, or named safety/SmartSense features like Blind-Spot View Monitor,
+  drivetrain (seats_min, drivetrain: AWD/FWD/RWD), year, or named safety/SmartSense features like Blind-Spot View Monitor,
   Highway Driving Assist, Forward Collision-Avoidance Assist) → call searchVehicles.
 - Query is subjective/descriptive with no filterable value ("best for road trips",
   "most reliable", "good resale value") and there is no active vehicle candidate set →

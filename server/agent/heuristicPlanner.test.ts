@@ -620,3 +620,26 @@ describe('executeHeuristicAgentTurn offers', () => {
     expect(vi.mocked(searchOffersSql)).not.toHaveBeenCalled()
   })
 })
+
+describe('executeHeuristicAgentTurn seats and drivetrain', () => {
+  it.each([
+    ['which cars have AWD', { drivetrain: 'AWD' }, 'Showing Hyundai vehicles with AWD available.'],
+    ['which cars have 7 seater', { seats_min: 7 }, 'Showing Hyundai vehicles with 7+ seats.'],
+    ['show me seven seater SUVs under $50k', { body_style: 'SUVs', price_max: 50000, seats_min: 7 }, 'Showing Hyundai SUVs under $50,000 vehicles with 7+ seats.'],
+  ])('%s', async (prompt, filters, text) => {
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt })
+
+    expect(response.ui_action).toEqual({ type: 'update_vehicle_filters', filters })
+    expect(response.response).toBe(text)
+  })
+
+  it('drops a pinned vehicle set so the question covers the whole lineup', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'which cars have AWD',
+      ui_state: { ...baseUiState, active_filters: { ids: ['venue-2026'] } },
+    })
+
+    expect(response.ui_action).toEqual({ type: 'update_vehicle_filters', filters: { drivetrain: 'AWD' } })
+  })
+})

@@ -36,6 +36,8 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
             type: "string",
             description: "Safety or SmartSense feature to match against the catalog, for example Blind-Spot View Monitor.",
           },
+          seats_min: { type: "integer", description: "Minimum seats, e.g. 7 for \"7 seater\" or \"three rows\"." },
+          drivetrain: { type: "string", enum: ["AWD", "FWD", "RWD"], description: "Drivetrain that must be available, e.g. AWD." },
           ids: {
             type: "array",
             items: { type: "string" },
@@ -134,6 +136,8 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
               price_max: { type: "number" },
               fuel: { type: "string", enum: ["Gas", "Hybrid", "Electric"] },
               feature_query: { type: "string" },
+              seats_min: { type: "integer" },
+              drivetrain: { type: "string", enum: ["AWD", "FWD", "RWD"] },
               ids: { type: "array", items: { type: "string" } },
             },
           },
