@@ -27,7 +27,7 @@ export type ScraperSession = {
   /** GET a JSON endpoint through the browser context (shares the site's cookies). */
   fetchJson: <T>(url: string) => Promise<T>
   /** Open a page with polite delay + retries. Caller must close the page. */
-  openPage: (url: string, waitForSelector?: string) => Promise<Page>
+  openPage: (url: string, waitForSelector?: string, viewport?: { width: number; height: number }) => Promise<Page>
   close: () => Promise<void>
 }
 
@@ -61,12 +61,18 @@ export const launchSession = async (): Promise<ScraperSession> => {
   })
   context.setDefaultNavigationTimeout(scraperConfig.timeouts.navigationMs)
   context.setDefaultTimeout(scraperConfig.timeouts.selectorMs)
+  // tsx/esbuild wraps named inner functions in `__name(...)`; page scripts run in the
+  // browser where that helper does not exist, so provide a no-op version.
+  await context.addInitScript('globalThis.__name = globalThis.__name || ((fn) => fn)')
 
-  const openPage = async (url: string, waitForSelector?: string) =>
+  const openPage = async (url: string, waitForSelector?: string, viewport?: { width: number; height: number }) =>
     withRetry(async () => {
       await politeDelay()
       const page = await context.newPage()
       try {
+        if (viewport) {
+          await page.setViewportSize(viewport)
+        }
         // "networkidle" never fires on this site (analytics beacons), so wait for DOM + a selector.
         const response = await page.goto(url, { waitUntil: 'domcontentloaded' })
         const status = response?.status() ?? 0

@@ -6,25 +6,36 @@ import { launchSession, type ScraperSession } from './browser.ts'
 import { scraperConfig } from './config.ts'
 import {
   createPool,
+  loadExistingHeroSlides,
   loadExistingOffers,
   loadExistingVehicles,
   migrate,
   readEmbeddingDimensions,
   recordRun,
   setActive,
+  syncHeroSlides,
   upsertOffers,
   upsertVehicles,
   waitForDatabase,
   type Db,
 } from './db.ts'
 import { embedAll } from './embed.ts'
+import { scrapeHeroSlides, type HeroScrapeResult } from './extractors/hero.ts'
 import { normalizeModelName, scrapeOffers, type OfferScrapeResult } from './extractors/offers.ts'
 import { scrapeVehicles, type AttemptLog, type VehicleScrapeResult } from './extractors/vehicles.ts'
 import { createLogger } from './logger.ts'
 import { planSync, type SyncPlan } from './plan.ts'
-import { buildOfferRecord, buildVehicleRecord } from './records.ts'
-import { emptyCounts, type OfferRecord, type RunSummary, type SyncCounts, type VehicleRecord } from './types.ts'
-import { checkDeactivationGate, checkScrapeGate, checkShrinkGate, partitionValid, validateOffer, validateVehicle } from './validate.ts'
+import { buildHeroSlideRecord, buildOfferRecord, buildVehicleRecord } from './records.ts'
+import { emptyCounts, type HeroSlideRecord, type OfferRecord, type RunSummary, type SyncCounts, type VehicleRecord } from './types.ts'
+import {
+  checkDeactivationGate,
+  checkScrapeGate,
+  checkShrinkGate,
+  partitionValid,
+  validateHeroSlide,
+  validateOffer,
+  validateVehicle,
+} from './validate.ts'
 
 const log = createLogger('run')
 
@@ -55,6 +66,7 @@ const writeSummary = async (summary: RunSummary) => {
       '|---|---|---|---|---|---|---|',
       row('Vehicles', summary.vehicles),
       row('Offers', summary.offers),
+      row('Hero slides', summary.heroSlides),
     ]
     await appendFile(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`)
   }
@@ -74,6 +86,7 @@ export const main = async (args: string[]): Promise<number> => {
     failedPages: [],
     vehicles: emptyCounts(),
     offers: emptyCounts(),
+    heroSlides: emptyCounts(),
     embeddingsCreated: 0,
   }
 
@@ -89,6 +102,7 @@ export const main = async (args: string[]): Promise<number> => {
     // ---- 1. Scrape --------------------------------------------------------
     let vehicleResult: VehicleScrapeResult
     let offerResult: OfferScrapeResult
+    let heroResult: HeroScrapeResult
     session = await launchSession()
     try {
       vehicleResult = await scrapeVehicles(session)
@@ -96,12 +110,13 @@ export const main = async (args: string[]): Promise<number> => {
         vehicleResult.vehicles.filter((v) => !v.isUpcoming).map((v) => [normalizeModelName(v.model), v.id]),
       )
       offerResult = await scrapeOffers(session, (name) => idByModelName.get(normalizeModelName(name)) ?? null)
+      heroResult = await scrapeHeroSlides(session)
     } finally {
       await session.close()
       session = undefined
     }
 
-    const attempts: AttemptLog[] = [...vehicleResult.attempts, ...offerResult.attempts]
+    const attempts: AttemptLog[] = [...vehicleResult.attempts, ...offerResult.attempts, ...heroResult.attempts]
     summary.pagesScraped = attempts.filter((a) => a.ok).length
     summary.pagesFailed = attempts.filter((a) => !a.ok).length
     summary.failedPages = attempts.filter((a) => !a.ok).map((a) => ({ url: a.url, error: a.error ?? '' }))
@@ -164,7 +179,21 @@ export const main = async (args: string[]): Promise<number> => {
 
     applyPlanCounts(summary.vehicles, vehiclePlan)
     applyPlanCounts(summary.offers, offerPlan)
-    log.info('change plan', { vehicles: summary.vehicles, offers: summary.offers })
+
+    // Hero slides: only replace the set when the homepage was read completely.
+    const heroRecords: HeroSlideRecord[] = heroResult.slides.map(buildHeroSlideRecord)
+    const heroSlides = partitionValid(heroRecords, validateHeroSlide)
+    for (const issue of heroSlides.issues) log.warn('invalid hero slide skipped', issue)
+    const heroComplete = heroResult.complete && heroSlides.valid.length >= scraperConfig.safety.minHeroSlides
+    const heroPlan = planSync<HeroSlideRecord>(heroComplete ? heroSlides.valid : [], await loadExistingHeroSlides(pool), {
+      canDeactivate: () => heroComplete,
+    })
+    summary.heroSlides.scanned = heroRecords.length
+    summary.heroSlides.failed = heroSlides.issues.length
+    applyPlanCounts(summary.heroSlides, heroPlan)
+    if (!heroComplete) log.warn('hero slides not refreshed this run; existing slides kept')
+
+    log.info('change plan', { vehicles: summary.vehicles, offers: summary.offers, heroSlides: summary.heroSlides })
 
     const activeVehicles = [...existingVehicles].filter(([id, row]) => row.isActive && !manual.has(id)).length
     const vehicleDropGate = checkDeactivationGate('vehicles', activeVehicles, vehiclePlan.deactivate.length, scraperConfig.safety.maxVehicleDropRatio)
@@ -197,6 +226,12 @@ export const main = async (args: string[]): Promise<number> => {
       await setActive(pool, 'vehicle_offers', offerPlan.reactivate.map((r) => r.id), true)
       summary.vehicles.deactivated = await setActive(pool, 'vehicle_catalog', vehiclePlan.deactivate, false)
       summary.offers.deactivated = await setActive(pool, 'vehicle_offers', offerPlan.deactivate, false)
+
+      if (heroComplete) {
+        await syncHeroSlides(pool, [...heroPlan.insert, ...heroPlan.update], heroSlides.valid)
+        await setActive(pool, 'hero_slides', heroPlan.reactivate.map((r) => r.id), true)
+        summary.heroSlides.deactivated = await setActive(pool, 'hero_slides', heroPlan.deactivate, false)
+      }
     }
 
     // Individual page failures are tolerated, but still fail the job so someone looks at them.

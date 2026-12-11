@@ -6,9 +6,10 @@ import { executeHeuristicAgentTurn } from './heuristicPlanner.js'
 vi.mock('../storage.js', () => ({
   searchVehicles: vi.fn(),
   searchVehiclesSql: vi.fn(),
+  searchOffersSql: vi.fn(),
 }))
 
-import { searchVehiclesSql } from '../storage.js'
+import { searchOffersSql, searchVehiclesSql } from '../storage.js'
 import { searchVehicles } from '../storage.js'
 
 const baseUiState: UIState = {
@@ -510,5 +511,77 @@ describe('executeHeuristicAgentTurn', () => {
     })
     expect(response.retrieval.semantic_vehicle_ids).toEqual(['santa-fe-hybrid-2026'])
     expect(response.response).toContain('SANTA FE Hybrid')
+  })
+})
+describe('executeHeuristicAgentTurn offers', () => {
+  const offer = (vehicleId: string, model: string, overrides: Record<string, unknown>) => ({
+    vehicleId,
+    model,
+    offerType: 'finance' as const,
+    title: 'Finance',
+    variant: null,
+    modelYear: 2026,
+    region: 'CA',
+    amount: null,
+    apr: null,
+    termMonths: 60,
+    monthlyPayment: null,
+    dueAtSigning: null,
+    validFrom: '2026-12-01',
+    validTo: '2027-01-04',
+    sourceUrl: 'https://www.hyundaiusa.com/us/en/offers',
+    ...overrides,
+  })
+
+  beforeEach(() => {
+    vi.mocked(searchOffersSql).mockReset()
+  })
+
+  it('opens the detail page and quotes only retrieved offers for a named vehicle', async () => {
+    vi.mocked(searchOffersSql).mockResolvedValue([
+      offer('tucson-2026', 'Tucson', { offerType: 'lease', monthlyPayment: 359, termMonths: 36, dueAtSigning: 0 }),
+      offer('tucson-2026', 'Tucson', { apr: 0 }),
+    ])
+
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'Any lease deals on the Tucson?' })
+
+    expect(vi.mocked(searchOffersSql)).toHaveBeenCalledWith(
+      expect.objectContaining({ vehicle_ids: ['tucson-2026'], offer_type: 'lease' }),
+    )
+    expect(response.ui_action).toEqual({ type: 'navigate', url: '/vehicles/tucson-2026' })
+    expect(response.tools_called).toContain('search_offers')
+    expect(response.response).toContain('0% APR for 60 months')
+    expect(response.response).toContain('$359/mo lease for 36 months, $0 due at signing')
+    expect(response.response).toContain('Jan 4, 2027')
+  })
+
+  it('narrows the grid to vehicles with matching offers when no vehicle is named', async () => {
+    vi.mocked(searchOffersSql).mockResolvedValue([
+      offer('santa-fe-2026', 'Santa Fe', { apr: 0 }),
+      offer('tucson-2026', 'Tucson', { apr: 1.9 }),
+    ])
+
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'Which SUVs have 0% APR financing?' })
+
+    expect(vi.mocked(searchOffersSql)).toHaveBeenCalledWith(
+      expect.objectContaining({ body_style: 'SUVs', offer_type: 'finance', apr_max: 0 }),
+    )
+    expect(response.ui_action).toMatchObject({ type: 'update_vehicle_filters', filters: { ids: ['santa-fe-2026', 'tucson-2026'] } })
+    expect(response.response).toMatch(/^Showing 2 vehicles with current 0% APR financing offers/)
+  })
+
+  it('says so when there are no current offers', async () => {
+    vi.mocked(searchOffersSql).mockResolvedValue([])
+
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'Any rebates on the Venue?' })
+
+    expect(response.ui_action?.type).not.toBe('navigate')
+    expect(response.response).toContain("couldn't find any current cash offers")
+  })
+
+  it('does not treat "what does X offer" as an offer question', async () => {
+    await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'What hybrid advantages does TUCSON Hybrid offer?' })
+
+    expect(vi.mocked(searchOffersSql)).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,6 @@
 import type { ToolName, UIState } from '../../shared/agent.js'
 
-const retrievalTools = ['searchVehicles', 'searchKnowledge'] as const satisfies ToolName[]
+const retrievalTools = ['searchVehicles', 'searchKnowledge', 'searchOffers'] as const satisfies ToolName[]
 
 export const componentCapabilityRegistry: Record<string, ToolName[]> = {
   HeroNav: ['navigate'],

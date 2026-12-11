@@ -73,6 +73,28 @@ export type OfferRecord = ScrapedOffer & {
   contentHash: string
 }
 
+export type HeroSlideOffer = { amount: string; details: string }
+
+/** One slide of the homepage hero carousel. */
+export type ScrapedHeroSlide = {
+  id: string
+  position: number
+  variant: 'offer' | 'standard'
+  eyebrow: string | null
+  headline: string | null
+  subhead: string | null
+  body: string | null
+  offers: HeroSlideOffer[]
+  ctaLabel: string | null
+  ctaHref: string | null
+  desktopImageUrl: string
+  mobileImageUrl: string | null
+  legal: string | null
+  sourceUrl: string
+}
+
+export type HeroSlideRecord = ScrapedHeroSlide & { contentHash: string }
+
 export type PageResult<T> =
   | { ok: true; url: string; items: T[] }
   | { ok: false; url: string; error: string }
@@ -88,6 +110,7 @@ export type RunSummary = {
   failedPages: Array<{ url: string; error: string }>
   vehicles: SyncCounts
   offers: SyncCounts
+  heroSlides: SyncCounts
   embeddingsCreated: number
   abortReason?: string
 }

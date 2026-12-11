@@ -34,6 +34,7 @@ This workspace contains a React + TypeScript prototype for a Hyundai USA website
 
 - `GET /api/health`: verify DB-backed API availability
 - `GET /api/catalog/vehicles`: read-only list of active (scraped) vehicles with current offers; falls back to the bundled catalog when the database is unavailable
+- `GET /api/home/hero`: read-only homepage hero slides (scraped daily); an empty list tells the app to show its built-in hero video
 - `POST /api/admin/ingest/vehicles`: ingest the extracted vehicle catalog into Postgres
 - `POST /api/search`: semantic vector search
 - `POST /api/search/sql`: structured SQL search by filters
@@ -140,7 +141,7 @@ The [scraper/](scraper) folder keeps the database in sync with hyundaiusa.com on
    - `buildoptions.byo-options.json?model=…`: trims, trim prices, horsepower, MPG, seats, drivetrain
    - `incentiveAws.featuredOfferByZip.service?zip=…`: lease, APR and cash offers plus special programs, with validity dates
 
-   Upcoming launches and concepts have no API and are read from the vehicles page DOM. If the model list API fails, the model cards in the DOM are used as a fallback. Requests use a realistic user agent, a random 1.5–3.5 s delay, timeouts, and retries with exponential backoff.
+   Upcoming launches and concepts have no API and are read from the vehicles page DOM. If the model list API fails, the model cards in the DOM are used as a fallback. The homepage hero carousel (`.hero-carousel-v3`) is also read from the DOM, once at desktop width and once at mobile width, because the site serves a different image crop for each. Requests use a realistic user agent, a random 1.5–3.5 s delay, timeouts, and retries with exponential backoff.
 2. **Validate.** Each record is sanity-checked (year, prices, URLs, dates). The run **aborts before writing anything** (exit code 1) if there are zero or too few vehicles, too many invalid records or failed requests, or if it would deactivate more than 30% of the catalog or shrink offers by more than 80%.
 3. **Detect changes.** A SHA-256 `content_hash` of each record's canonical JSON is compared with the stored hash. New rows are inserted, changed rows updated (`last_updated` set), unchanged rows left alone. Rows no longer on the site get `is_active = false`. Deactivation only applies to sources that were read completely, so a failed page can never hide existing rows.
 4. **Embed.** Only new or changed rows are embedded, in batches, with 429/5xx retries that honour `Retry-After`. The embedding provider, model and dimensions are part of the hash, so changing them re-embeds everything once.
@@ -155,7 +156,10 @@ Vehicle IDs are stable keys mapped from each model's page slug in `vehicleIdOver
 
 - `vehicle_catalog`: `content_hash`, `is_active`, `last_updated`, `last_seen_at`, `source_url`, and a partial index on active rows
 - `vehicle_offers`: one row per offer (`region`, `model_year`, `offer_type`, `amount`, `apr`, `term_months`, `monthly_payment`, `due_at_signing`, `valid_from`, `valid_to`, embedding, hash, `is_active`)
+- `hero_slides`: homepage carousel slides (text, offer figures, CTA, desktop and mobile image, legal line, position). Not embedded. Replaced only when the homepage was read successfully.
 - `scrape_runs`: one summary row per run
+
+Older databases missing `vehicle_catalog` columns (`awards`, `faqs`, `trims`, …) are repaired automatically by the same migration.
 
 The API, the chatbot's SQL and vector search, and the agent's vehicle validation only see `is_active` rows.
 
@@ -195,6 +199,15 @@ The workflow sets the embedding provider, model and dimensions itself. Keep them
 ### Frontend data source
 
 The React app renders the bundled catalog immediately, then replaces it with `GET /api/catalog/vehicles` ([src/lib/vehicleCatalog.ts](src/lib/vehicleCatalog.ts)). If that request fails, times out (5 s) or returns nothing valid, the bundled data stays. `DATABASE_URL` is only read by the server; the browser only receives vehicle fields. The server keeps the same catalog in memory ([server/catalogStore.ts](server/catalogStore.ts)), refreshed every 5 minutes, so the agent's vehicle validation recognises newly scraped models.
+
+### Hero carousel and offers in the UI
+
+- **Home hero:** [src/components/HeroCarousel.tsx](src/components/HeroCarousel.tsx) shows the scraped slides. It auto-advances every 7 s, pauses on hover or keyboard focus, has previous/next, dots and pause controls, supports swiping, and does not autoplay for users with "reduced motion" enabled. Only the current and next slide images are loaded. Links to vehicles in our catalog open the in-app detail page; other links open hyundaiusa.com. If the site has no offer slide, one is generated from the best current offer ([src/lib/heroSlides.ts](src/lib/heroSlides.ts)). With no slides, the old hero video is shown.
+- **Vehicle cards:** a badge with the most attractive offer (low APR ≤ 2.9%, otherwise savings, then lease) links to `/vehicles/<id>#offers`.
+- **Vehicle detail page:** a "Current offers" section lists every active offer with type, trim, validity date and region.
+- **Chatbot:** offer questions ("any lease deals on the Tucson?", "which SUVs have 0% APR?") use structured retrieval over `vehicle_offers` (`searchOffersSql` in [server/storage.ts](server/storage.ts)): a `searchOffers` tool for the OpenAI planner and a matching rule in the heuristic planner ([server/agent/offers.ts](server/agent/offers.ts)). A single vehicle opens its detail page; otherwise the grid is narrowed to vehicles with matching offers. Answers only quote retrieved numbers and dates.
+
+Offer formatting and ranking live in [shared/offers.ts](shared/offers.ts) and are shared by the UI and the chatbot.
 
 ## Retrieval behavior
 

@@ -1,5 +1,5 @@
 import { scraperConfig } from './config.ts'
-import type { OfferRecord, VehicleRecord } from './types.ts'
+import type { HeroSlideRecord, OfferRecord, VehicleRecord } from './types.ts'
 
 /**
  * Record-level sanity checks. Invalid records are dropped (and counted as failed);
@@ -45,6 +45,14 @@ export const validateOffer = (record: OfferRecord): string | null => {
   }
   if (record.apr != null && (record.apr < 0 || record.apr > 30)) return `implausible APR ${record.apr}`
   if (record.termMonths != null && (record.termMonths < 1 || record.termMonths > 96)) return `implausible term ${record.termMonths}`
+  return null
+}
+
+export const validateHeroSlide = (record: HeroSlideRecord): string | null => {
+  if (!isHttpsUrl(record.desktopImageUrl)) return 'invalid desktop image URL'
+  if (record.mobileImageUrl && !isHttpsUrl(record.mobileImageUrl)) return 'invalid mobile image URL'
+  if (record.ctaHref && !isHttpsUrl(record.ctaHref)) return 'invalid CTA URL'
+  if (!record.headline && !record.eyebrow && !record.subhead && record.offers.length === 0 && !record.ctaHref) return 'no content'
   return null
 }
 

@@ -91,6 +91,18 @@ const money = (value: number) => `$${value.toLocaleString('en-US')}`
 
 const numberOrNull = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 
+/**
+ * The API's dueAtSigning field sometimes holds the first payment instead ("$0 due at lease
+ * signing" with dueAtSigning=359), so the amount stated in the offer text wins.
+ */
+export const readDueAtSigning = (card: { header?: string | null; offerDetails?: string | null; dueAtSigning?: number | null }) => {
+  for (const text of [card.header, card.offerDetails]) {
+    const match = stripHtml(text).match(/\$([\d,]+(?:\.\d+)?) due at (?:lease )?signing/i)
+    if (match) return Number(match[1].replace(/,/g, ''))
+  }
+  return numberOrNull(card.dueAtSigning)
+}
+
 const stableId = (...parts: Array<string | number | null | undefined>) =>
   createHash('sha256').update(parts.map((part) => String(part ?? '')).join('|')).digest('hex').slice(0, 32)
 
@@ -142,7 +154,7 @@ export const mapOfferCard = (
     apr: numberOrNull(card.apr),
     termMonths: numberOrNull(card.term),
     monthlyPayment: numberOrNull(card.monthlyPayment),
-    dueAtSigning: numberOrNull(card.dueAtSigning),
+    dueAtSigning: type === 'lease' ? readDueAtSigning(card) : numberOrNull(card.dueAtSigning),
     validFrom: toIsoDate(card.startDate),
     validTo: toIsoDate(card.endDate),
     imageUrl: null,

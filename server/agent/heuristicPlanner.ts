@@ -5,10 +5,12 @@ import {
   detectFuel,
   detectPriceMax,
   filterLocalVehicles,
+  findVehicleMatchesInPrompt,
   detectSortOption,
   getRouteForCategory,
   isSubjectivePrompt,
 } from './catalog.js'
+import { buildOfferUiAction, detectOfferQuery, summarizeOffers, uniqueVehicleIds } from './offers.js'
 import {
   analyzeExactVehiclePrompt,
   buildConstrainedVehicleResponse,
@@ -23,7 +25,7 @@ import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSu
 import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
-import { searchVehicles, searchVehiclesSql } from '../storage.js'
+import { searchOffersSql, searchVehicles, searchVehiclesSql } from '../storage.js'
 import { initialUiState } from '../../src/lib/uiState.js'
 
 const FALLBACK_CONVERSATION_ID = 'ephemeral-conversation'
@@ -101,6 +103,36 @@ const buildFilterSet = (context: PlanningContext): FilterState => {
 const populateLocalFilterFallback = (context: PlanningContext, filters: FilterState) => {
   const localHits = filterLocalVehicles(filters)
   context.retrieval.sql_vehicle_ids = mapVehiclesToIds(localHits)
+}
+
+const planOffers = async (context: PlanningContext) => {
+  const offerQuery = detectOfferQuery(context.prompt)
+  if (!offerQuery) {
+    return null
+  }
+
+  const matchedIds = [...new Set(findVehicleMatchesInPrompt(context.prompt).map((vehicle) => vehicle.id))]
+  const singleVehicleId = matchedIds.length === 1 ? matchedIds[0] : undefined
+  context.toolsCalled.push('search_offers')
+  const hits = await searchOffersSql({
+    vehicle_ids: matchedIds.length > 0 ? matchedIds : undefined,
+    body_style: matchedIds.length === 0 ? context.category : undefined,
+    offer_type: offerQuery.offerType,
+    apr_max: offerQuery.aprMax,
+    limit: 40,
+  })
+  const vehicleIds = uniqueVehicleIds(hits)
+  context.retrieval.sql_vehicle_ids = vehicleIds
+
+  return {
+    intent: {
+      type: 'find_offers',
+      query: context.prompt,
+      ...(vehicleIds.length > 0 ? { vehicle_ids: vehicleIds } : {}),
+    },
+    uiAction: hits.length > 0 ? buildOfferUiAction(vehicleIds, singleVehicleId, context.availableTools) : null,
+    responseText: summarizeOffers(hits, offerQuery, singleVehicleId),
+  }
 }
 
 const planClearFilters = (context: PlanningContext) => {
@@ -433,6 +465,7 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
 
   const plannedAction =
     planClearFilters(context) ??
+    (await planOffers(context)) ??
     planVehicleSpecQuestion(context) ??
     planComparison(context) ??
     planSort(context) ??

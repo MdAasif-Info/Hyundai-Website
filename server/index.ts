@@ -10,6 +10,8 @@ import type { SessionEvent } from '../shared/sessionEvents.js'
 import { getVehicleById } from './agent/catalog.js'
 import { repairUiAction, validateUiAction } from './agent/validation.js'
 import { ensureFreshCatalog, getCatalogStatus, getCatalogVehicles, startCatalogRefresh, toPublicVehicle } from './catalogStore.js'
+import { getCachedHeroSlides, toInAppHref } from './heroSlides.js'
+import type { HeroSlide, HeroSlidesResponse } from '../shared/hero.js'
 import { getConfig } from './config.js'
 import { executeAgentTurn } from './agent/service.js'
 import {
@@ -193,6 +195,23 @@ export const createApp = () => {
       loadedAt: status.loadedAt,
       vehicles: getCatalogVehicles().map(toPublicVehicle),
     })
+  }))
+
+  // Homepage hero slides scraped daily. An empty list tells the client to use its built-in hero.
+  app.get('/api/home/hero', asyncRoute(async (_request, response) => {
+    let slides: HeroSlide[] = []
+    try {
+      slides = await getCachedHeroSlides()
+    } catch (error) {
+      console.warn(JSON.stringify({ timestamp: new Date().toISOString(), scope: 'api.home.hero', message: readErrorMessage(error) }))
+    }
+    await ensureFreshCatalog(loadActiveCatalog)
+    const body: HeroSlidesResponse = {
+      source: slides.length > 0 ? 'database' : 'none',
+      slides: slides.map((slide) => ({ ...slide, ctaHref: toInAppHref(slide.ctaHref, getCatalogVehicles()) })),
+    }
+    response.set('Cache-Control', slides.length > 0 ? 'public, max-age=300' : 'no-store')
+    response.json(body)
   }))
 
   app.use('/api/auth', authRouter)

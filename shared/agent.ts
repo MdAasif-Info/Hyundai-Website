@@ -224,6 +224,7 @@ export const ALL_TOOL_NAMES = [
   'sort_vehicles',
   'searchVehicles',
   'searchKnowledge',
+  'searchOffers',
 ] as const
 
 export type ToolName = (typeof ALL_TOOL_NAMES)[number]

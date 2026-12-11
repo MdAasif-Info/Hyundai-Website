@@ -745,6 +745,209 @@
   transform: scale(1);
 }
 
+/* ---- Hero carousel (scraped homepage slides) ---- */
+.hero-carousel {
+  touch-action: pan-y;
+}
+
+.hero-carousel__track {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 700ms ease, visibility 0s linear 700ms;
+}
+
+.hero-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 700ms ease;
+}
+
+.hero-slide__media,
+.hero-slide__media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-slide__media img {
+  object-fit: cover;
+  transform: scale(1.04);
+  transition: transform 7000ms linear;
+}
+
+.hero-slide.is-active .hero-slide__media img {
+  transform: scale(1);
+}
+
+.hero-slide--contain {
+  background: radial-gradient(circle at 70% 55%, #2b4a66 0%, #0f1f2e 55%, #070d14 100%);
+}
+
+.hero-slide--contain .hero-slide__media img {
+  inset: 10% 4% 14% 38%;
+  width: 58%;
+  height: 76%;
+  object-fit: contain;
+}
+
+.hero-slide .hero-slide__content {
+  max-width: min(36rem, 80%);
+  padding-bottom: clamp(5rem, 9vw, 6.5rem);
+}
+
+.hero-slide__headline {
+  margin: 0;
+  font-size: clamp(1.8rem, 3.6vw, 3.4rem);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.hero-slide .eyebrow {
+  margin: 0;
+  color: #e2ebf5;
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hero-slide__offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.4rem;
+}
+
+.hero-slide__offer {
+  display: grid;
+  gap: 0.15rem;
+  max-width: 11rem;
+}
+
+.hero-slide__offer strong {
+  font-size: clamp(2.4rem, 5vw, 4rem);
+  line-height: 1;
+}
+
+.hero-slide__offer span,
+.hero-slide__body {
+  color: #e2ebf5;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.hero-slide__body {
+  margin: 0;
+  max-width: 44ch;
+}
+
+.hero-slide__cta {
+  justify-self: start;
+  padding: 0.6rem 1.1rem;
+  border-radius: var(--button-radius);
+  background: #ffffff;
+  color: #0a141d;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hero-slide__cta:hover,
+.hero-slide__cta:focus-visible {
+  background: #e2ebf5;
+}
+
+.hero-slide__legal {
+  position: absolute;
+  right: clamp(1rem, 2.5vw, 2rem);
+  bottom: 1rem;
+  z-index: 1;
+  max-width: min(26rem, 45%);
+  margin: 0;
+  color: rgba(226, 235, 245, 0.75);
+  font-size: 0.68rem;
+  text-align: right;
+}
+
+.hero-carousel__controls {
+  position: absolute;
+  left: clamp(1.6rem, 3vw, 2.6rem);
+  bottom: clamp(1.2rem, 2.5vw, 1.8rem);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hero-carousel__dots {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.hero-carousel__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: width 300ms ease, background 300ms ease;
+}
+
+.hero-carousel__dot.is-active {
+  width: 1.6rem;
+  background: #ffffff;
+}
+
+.hero-carousel__button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(10, 20, 29, 0.45);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.hero-carousel__button:hover,
+.hero-carousel__button:focus-visible,
+.hero-carousel__dot:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .hero-slide__legal {
+    display: none;
+  }
+
+  .hero-slide--contain .hero-slide__media img {
+    inset: 6% 6% 46% 6%;
+    width: 88%;
+    height: 48%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide,
+  .hero-slide.is-active,
+  .hero-slide__media img {
+    transition: none;
+    transform: none;
+  }
+}
+
 .hero-text-scrim {
   position: absolute;
   inset: 0;
@@ -979,6 +1182,90 @@
   color: #a8b6c6;
   font-size: 0.86rem;
   line-height: 1.2;
+}
+
+.vehicle-offer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  width: fit-content;
+  margin-top: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(0, 170, 210, 0.14);
+  color: #7fd6ef;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.vehicle-offer-badge:hover,
+.vehicle-offer-badge:focus-visible {
+  background: rgba(0, 170, 210, 0.26);
+}
+
+/* ---- Current offers (vehicle detail page) ---- */
+.vehicle-offer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.9rem;
+}
+
+.vehicle-offer-card {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  padding: 1rem;
+  border: 1px solid rgba(18, 34, 55, 0.08);
+  border-radius: 1rem;
+  background: #ffffff;
+}
+
+.vehicle-offer-card strong {
+  color: #0a1f33;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.vehicle-offer-card p,
+.vehicle-offer-card small {
+  margin: 0;
+  color: #5b6876;
+  font-size: 0.8rem;
+}
+
+.vehicle-offer-card__type {
+  justify-self: start;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #e8eef5;
+  color: #002c5f;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vehicle-offer-card__type--finance {
+  background: #e3f4ea;
+  color: #1d6b3d;
+}
+
+.vehicle-offer-card__type--cash {
+  background: #fff1dc;
+  color: #8a4b00;
+}
+
+.vehicle-offers-note {
+  margin: 0.9rem 0 0;
+  color: #5b6876;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.vehicle-offers-note a {
+  color: #002c5f;
 }
 
 .vehicle-visual.vehicle-visual--strip {

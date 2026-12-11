@@ -59,8 +59,15 @@ export const scraperConfig = {
 
   /** HTML pages: used for DOM fallback, upcoming launches and failure screenshots. */
   pages: {
+    home: `${BASE_URL}/us/en`,
     vehicles: `${BASE_URL}/us/en/vehicles`,
     offers: `${BASE_URL}/us/en/offers`,
+  },
+
+  /** Viewports used to read the homepage hero, which serves a different image crop per screen size. */
+  heroViewports: {
+    desktop: { width: 1920, height: 1080 },
+    mobile: { width: 390, height: 844 },
   },
 
   /** DOM selectors. Only used when the JSON API is unavailable, or for data that has no API. */
@@ -78,6 +85,18 @@ export const scraperConfig = {
     upcomingNote: '.tooltip-text',
     upcomingImage: 'img.gn-v3-vehicle-card-image',
     upcomingLink: '.gn-v3-vehicle-card-button a',
+    // Homepage hero carousel (no API: slides are server-rendered into the page).
+    heroSlide: '.hero-carousel-v3 .hcs-v3',
+    heroBackground: '.hcs-v3-media-background',
+    heroEyebrow: '.hcs-v3-content-title-copy',
+    heroHeadline: '.hcs-v3-content-headline-copy',
+    heroSubhead: '.hcs-v3-content-subhead-copy',
+    heroBody: '.hcs-v3-content-copy-copy',
+    heroOffer: '.hcs-v3-content-offer',
+    heroOfferAmount: '.hcs-v3-content-offer-amount',
+    heroOfferDetails: '.hcs-v3-content-offer-details',
+    heroButton: '.hcs-v3-content-buttons a',
+    heroLegal: '.hcs-v3-legal-copy',
   },
 
   /** ZIP codes used to sample regional offers. Comma separated in OFFERS_ZIPS. */
@@ -127,6 +146,8 @@ export const scraperConfig = {
     maxFailedModelRatio: 0.25,
     minPrice: 10_000,
     maxPrice: 250_000,
+    /** Hero slides are optional: below this many, the hero table is left untouched. */
+    minHeroSlides: 1,
   },
 
   db: {

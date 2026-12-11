@@ -1,6 +1,6 @@
 import { vehicles as curatedVehicles, type Vehicle, type VehicleCategory } from '../src/data/hyundaiData.ts'
 import { contentHash } from './hash.ts'
-import type { OfferRecord, ScrapedOffer, ScrapedVehicle, VehicleRecord } from './types.ts'
+import type { HeroSlideRecord, OfferRecord, ScrapedHeroSlide, ScrapedOffer, ScrapedVehicle, VehicleRecord } from './types.ts'
 
 /**
  * Converts scraped data into the app's `Vehicle` shape and builds the text that
@@ -134,3 +134,6 @@ export const buildOfferRecord = (offer: ScrapedOffer, embeddingKey: string): Off
   const searchDocument = offerSearchDocument(offer)
   return { ...offer, searchDocument, contentHash: contentHash({ offer, searchDocument, embeddingKey }) }
 }
+
+/** Hero slides are not embedded, so the embedding key is not part of their hash. */
+export const buildHeroSlideRecord = (slide: ScrapedHeroSlide): HeroSlideRecord => ({ ...slide, contentHash: contentHash(slide) })

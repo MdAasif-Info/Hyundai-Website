@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { VehicleHeroMedia } from '../components/VehicleHeroMedia'
 import type { Vehicle } from '../data/hyundaiData'
+import { describeOffer, formatOfferDate, offerTypeLabels, sortOffers } from '../../shared/offers'
 
 type VehicleDetailPageProps = {
   vehicles: Vehicle[]
@@ -409,10 +410,20 @@ const buildKeySpecs = (vehicle: Vehicle): DetailItem[] => {
 
 export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
   const { id } = useParams<{ id: string }>()
+  const location = useLocation()
+  const offersSectionRef = useRef<HTMLElement | null>(null)
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null)
   const [activeSafetyPage, setActiveSafetyPage] = useState(0)
   const [activeTrimPage, setActiveTrimPage] = useState(0)
   const vehicle = vehicles.find((entry) => entry.id === id) ?? null
+  const hasOffers = Boolean(vehicle?.offers?.length)
+
+  // Links such as /vehicles/tucson-2026#offers (card badge, carousel, chatbot) jump to the offers.
+  useEffect(() => {
+    if (location.hash === '#offers' && hasOffers) {
+      offersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [location.hash, hasOffers, id])
 
   if (!vehicle) {
     return (
@@ -429,6 +440,8 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
 
   const heroStats = buildHeroStats(vehicle)
   const keySpecs = buildKeySpecs(vehicle)
+  const offers = sortOffers(vehicle.offers ?? [])
+  const offerRegions = Array.from(new Set(offers.map((offer) => offer.region)))
   const baseModel = vehicle.baseModelId
   const variants = vehicles
     .filter((entry) => entry.baseModelId === baseModel)
@@ -489,6 +502,40 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
           ) : null}
         </div>
       </div>
+
+      {offers.length > 0 ? (
+        <section className="vehicle-detail-section vehicle-offers-section" id="offers" ref={offersSectionRef}>
+          <div className="section-heading section-heading--detail">
+            <div>
+              <p className="eyebrow">Offers</p>
+              <h2>Current offers</h2>
+            </div>
+          </div>
+          <div className="vehicle-offer-grid">
+            {offers.map((offer, index) => {
+              const validTo = formatOfferDate(offer.validTo)
+              return (
+                <article className="vehicle-offer-card" key={`${offer.offerType}-${offer.title}-${offer.variant ?? ''}-${index}`}>
+                  <span className={`vehicle-offer-card__type vehicle-offer-card__type--${offer.offerType}`}>
+                    {offerTypeLabels[offer.offerType]}
+                  </span>
+                  <strong>{describeOffer(offer)}</strong>
+                  <p>
+                    {[offer.modelYear, offer.variant ?? 'All trims'].filter(Boolean).join(' · ')}
+                  </p>
+                  {validTo ? <small>Valid through {validTo}</small> : null}
+                </article>
+              )
+            })}
+          </div>
+          <p className="vehicle-offers-note">
+            Offers shown for {offerRegions.join(', ')}. Offers vary by region, are for well-qualified buyers and are subject to change.{' '}
+            <a href={offers[0].sourceUrl} target="_blank" rel="noopener noreferrer">
+              See full offer details on hyundaiusa.com
+            </a>
+          </p>
+        </section>
+      ) : null}
 
       {keySpecs.length > 0 ? (
         <section className="vehicle-detail-section">

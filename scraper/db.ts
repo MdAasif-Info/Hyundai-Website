@@ -7,7 +7,7 @@ import { scraperConfig } from './config.ts'
 import { createLogger } from './logger.ts'
 import type { ExistingRow } from './plan.ts'
 import { withRetry } from './retry.ts'
-import type { OfferRecord, RunSummary, VehicleRecord } from './types.ts'
+import type { HeroSlideRecord, OfferRecord, RunSummary, VehicleRecord } from './types.ts'
 
 const log = createLogger('db')
 const sqlDir = resolve(dirname(fileURLToPath(import.meta.url)), '../server/sql')
@@ -63,7 +63,9 @@ export const readEmbeddingDimensions = async (pool: Db, table: 'vehicle_catalog'
   return result.rows[0]?.dims ?? null
 }
 
-const loadExisting = async (pool: Db, table: 'vehicle_catalog' | 'vehicle_offers', extra = '') => {
+type SyncedTable = 'vehicle_catalog' | 'vehicle_offers' | 'hero_slides'
+
+const loadExisting = async (pool: Db, table: SyncedTable, extra = '') => {
   const result = await pool.query<{ id: string; content_hash: string | null; is_active: boolean } & Record<string, unknown>>(
     `select id, content_hash, is_active${extra} from ${table}`,
   )
@@ -82,6 +84,11 @@ export const loadExistingOffers = async (pool: Db) => {
     regionById: new Map(rows.map((row) => [row.id, String(row.region)])),
   }
 }
+
+export const loadExistingHeroSlides = async (pool: Db) =>
+  new Map<string, ExistingRow>(
+    (await loadExisting(pool, 'hero_slides')).map((row) => [row.id, { contentHash: row.content_hash, isActive: row.is_active }]),
+  )
 
 /** Runs `work` inside BEGIN/COMMIT, rolling back on any error. */
 const inTransaction = async <T>(pool: Db, work: (client: pg.PoolClient) => Promise<T>) => {
@@ -156,6 +163,38 @@ const upsertOfferSql = `
 export type EmbeddedVehicle = VehicleRecord & { embedding: number[] }
 export type EmbeddedOffer = OfferRecord & { embedding: number[] }
 
+/**
+ * Hero slides are few and their order matters, so the whole set is written in one
+ * transaction: changed rows are upserted and every current slide gets its position.
+ */
+export const syncHeroSlides = async (pool: Db, changed: HeroSlideRecord[], all: HeroSlideRecord[]) => {
+  await inTransaction(pool, async (client) => {
+    for (const slide of changed) {
+      await client.query(
+        `
+          insert into hero_slides (
+            id, position, variant, eyebrow, headline, subhead, body, offers, cta_label, cta_href,
+            desktop_image_url, mobile_image_url, legal, source_url, content_hash, is_active, last_updated, last_seen_at
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15, true, now(), now())
+          on conflict (id) do update set
+            position = excluded.position, variant = excluded.variant, eyebrow = excluded.eyebrow,
+            headline = excluded.headline, subhead = excluded.subhead, body = excluded.body, offers = excluded.offers,
+            cta_label = excluded.cta_label, cta_href = excluded.cta_href, desktop_image_url = excluded.desktop_image_url,
+            mobile_image_url = excluded.mobile_image_url, legal = excluded.legal, source_url = excluded.source_url,
+            content_hash = excluded.content_hash, is_active = true, last_updated = now(), last_seen_at = now()
+        `,
+        [
+          slide.id, slide.position, slide.variant, slide.eyebrow, slide.headline, slide.subhead, slide.body,
+          json(slide.offers), slide.ctaLabel, slide.ctaHref, slide.desktopImageUrl, slide.mobileImageUrl,
+          slide.legal, slide.sourceUrl, slide.contentHash,
+        ],
+      )
+    }
+    // Position is part of the hash, so unchanged rows already have the right position.
+    await client.query(`update hero_slides set last_seen_at = now() where id = any($1::text[])`, [all.map((slide) => slide.id)])
+  })
+}
+
 /** One transaction per batch: a failure rolls back only that batch. */
 export const upsertVehicles = async (pool: Db, records: EmbeddedVehicle[]) => {
   for (const batch of chunk(records, scraperConfig.db.upsertBatchSize)) {
@@ -193,7 +232,7 @@ export const upsertOffers = async (pool: Db, records: EmbeddedOffer[]) => {
 }
 
 /** Sets is_active for the given ids in a single transaction. */
-export const setActive = async (pool: Db, table: 'vehicle_catalog' | 'vehicle_offers', ids: string[], active: boolean) => {
+export const setActive = async (pool: Db, table: SyncedTable, ids: string[], active: boolean) => {
   if (ids.length === 0) return 0
   return inTransaction(pool, async (client) => {
     const seen = active ? ', last_seen_at = now()' : ''

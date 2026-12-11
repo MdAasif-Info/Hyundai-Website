@@ -1,7 +1,8 @@
-import { Info, Plus } from 'lucide-react'
+import { Info, Plus, Tag } from 'lucide-react'
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import type { Vehicle } from '../data/hyundaiData'
+import { describeOffer, headlineOffer, offerBadgeLabel } from '../../shared/offers'
 
 type VehicleCardProps = Readonly<{
   vehicle: Vehicle
@@ -16,6 +17,8 @@ function VehicleCardComponent({
   comparisonSelected,
   onToggleComparison,
 }: VehicleCardProps) {
+  const bestOffer = headlineOffer(vehicle.offers)
+
   return (
     <article
       className={[
@@ -57,6 +60,13 @@ function VehicleCardComponent({
 
         {vehicle.shownPrice > 0 ? (
           <p className="vehicle-shown-price">${vehicle.shownPrice.toLocaleString()} as shown</p>
+        ) : null}
+
+        {bestOffer ? (
+          <Link className="vehicle-offer-badge" to={`/vehicles/${vehicle.id}#offers`} aria-label={`Current offer: ${describeOffer(bestOffer)}`}>
+            <Tag size={12} strokeWidth={2.2} aria-hidden="true" />
+            <span>{offerBadgeLabel(bestOffer)}</span>
+          </Link>
         ) : null}
       </div>
 

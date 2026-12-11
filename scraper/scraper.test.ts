@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseOffersPayload, toIsoDate } from './extractors/offers.ts'
+import { normalizeHeroSlides, parseBackgroundUrl, type RawHeroSlide } from './extractors/hero.ts'
+import { parseOffersPayload, readDueAtSigning, toIsoDate } from './extractors/offers.ts'
 import { selectCurrentModels, summarizeOptions, vehicleIdFor } from './extractors/vehicles.ts'
 import { canonicalJson, contentHash } from './hash.ts'
 import { planSync, type ExistingRow } from './plan.ts'
@@ -156,6 +157,12 @@ describe('parseOffersPayload', () => {
     expect(() => parseOffersPayload({ status: 'error', data: [] }, () => null)).toThrow(/no data/)
     expect(toIsoDate('2027-01-04')).toBeNull()
   })
+
+  it('takes the amount due at signing from the offer text when the API field disagrees', () => {
+    expect(readDueAtSigning({ header: "For 36 months, $0 first month's payment, and $0 due at lease signing", dueAtSigning: 359 })).toBe(0)
+    expect(readDueAtSigning({ header: 'For 36 months with $3,999 due at lease signing', dueAtSigning: 3999 })).toBe(3999)
+    expect(readDueAtSigning({ header: 'Lease special', dueAtSigning: 2500 })).toBe(2500)
+  })
 })
 
 describe('withRetry', () => {
@@ -187,5 +194,56 @@ describe('withRetry', () => {
       ),
     ).rejects.toThrow('404')
     expect(calls).toBe(1)
+  })
+})
+
+describe('normalizeHeroSlides', () => {
+  const raw = (overrides: Partial<RawHeroSlide>): RawHeroSlide => ({
+    className: 'hcs-v3 hcs-v3-standard',
+    background: 'url("//s7d1.scene7.com/is/image/hyundai/palisade-1920-2560?wid=2560")',
+    eyebrow: '2027',
+    headline: 'PALISADE  Hybrid',
+    subhead: 'Three rows.',
+    body: '',
+    offers: [],
+    ctaLabel: 'Learn more',
+    ctaHref: '/us/en/vehicles/palisade-hybrid',
+    legal: '',
+    ...overrides,
+  })
+
+  it('removes carousel loop duplicates, absolutizes URLs and pairs mobile crops by slide', () => {
+    const offerSlide = raw({
+      className: 'hcs-v3 hcs-v3-offer-2-up',
+      eyebrow: 'SANTA FE and TUCSON',
+      headline: '',
+      offers: [{ amount: ' 0% ', details: 'APR financing' }],
+      ctaHref: '/us/en/offers',
+      background: 'url("//s7d1.scene7.com/is/image/hyundai/winter-1440-1919")',
+    })
+    const slides = normalizeHeroSlides(
+      [offerSlide, raw({}), raw({}), raw({ background: '' })],
+      [raw({ subhead: 'Shorter mobile copy.', background: 'url("//s7d1.scene7.com/is/image/hyundai/palisade-360-639")' })],
+    )
+
+    expect(slides).toHaveLength(2)
+    expect(slides.map((s) => s.position)).toEqual([0, 1])
+    expect(slides[0]).toMatchObject({
+      variant: 'offer',
+      offers: [{ amount: '0%', details: 'APR financing' }],
+      ctaHref: 'https://www.hyundaiusa.com/us/en/offers',
+      mobileImageUrl: null,
+    })
+    expect(slides[1]).toMatchObject({
+      variant: 'standard',
+      headline: 'PALISADE Hybrid',
+      desktopImageUrl: 'https://s7d1.scene7.com/is/image/hyundai/palisade-1920-2560?wid=2560',
+      mobileImageUrl: 'https://s7d1.scene7.com/is/image/hyundai/palisade-360-639',
+    })
+  })
+
+  it('parses background-image values', () => {
+    expect(parseBackgroundUrl("url('//a.example/x.jpg?w=1')")).toBe('https://a.example/x.jpg?w=1')
+    expect(parseBackgroundUrl('none')).toBe('')
   })
 })

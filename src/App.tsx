@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
@@ -16,6 +16,7 @@ import {
   type VehicleSpecKey,
 } from './data/hyundaiData'
 import { getVehicles, loadVehicleCatalog, useVehicles } from './lib/vehicleCatalog'
+import { loadHeroSlides, useHeroSlides, withOfferSlide } from './lib/heroSlides'
 import { composeChatAnswer } from './lib/semanticSearch'
 import {
   fetchAgentTurn,
@@ -473,6 +474,8 @@ function App() {
   const navigate = useNavigate()
   // Scraped catalog from the API; bundled static data until (or unless) it loads.
   const vehicles = useVehicles()
+  const scrapedHeroSlides = useHeroSlides()
+  const heroSlides = useMemo(() => withOfferSlide(scrapedHeroSlides, vehicles), [scrapedHeroSlides, vehicles])
   const initialPendingResume = readInitialPendingResume()
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [uiState, setUiState] = useState<UIState>(() => buildInitialUiStateFromPathname(location.pathname))
@@ -511,6 +514,7 @@ function App() {
 
   useEffect(() => {
     void loadVehicleCatalog()
+    void loadHeroSlides()
   }, [])
 
   const isHomeView =
@@ -739,6 +743,7 @@ function App() {
       onCloseComparison={handleCloseComparison}
       homeHeroVideoUrl={HYUNDAI_HERO_VIDEO}
       homeHeroPosterUrl={HYUNDAI_HERO_POSTER}
+      heroSlides={heroSlides}
     />
   )
 

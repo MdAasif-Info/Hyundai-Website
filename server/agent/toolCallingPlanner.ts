@@ -7,7 +7,8 @@ import { estimateModelCostUsd } from '../config/modelPricing.js'
 import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
-import { searchVehicles as searchSemanticVehicles, searchVehiclesSql } from '../storage.js'
+import { searchOffersSql, searchVehicles as searchSemanticVehicles, searchVehiclesSql, type OfferSearchFilters } from '../storage.js'
+import { describeOffer } from '../../shared/offers.js'
 import { getPlannerToolSchemas } from '../planner/toolSchemas.js'
 import { buildPlannerSystemPrompt } from '../prompts/plannerPrompt.js'
 import { rerankCandidateIds } from '../retrieval/candidateReranker.js'
@@ -408,6 +409,36 @@ const executeKnowledgeSearch = async (args: Record<string, unknown>, context: To
   }
 }
 
+const offerTypes = new Set(['lease', 'finance', 'cash', 'special_program'])
+
+const executeOfferSearch = async (args: Record<string, unknown>, context: ToolExecutionContext) => {
+  const offerType = readString(args.offer_type)
+  const hits = await searchOffersSql({
+    vehicle_ids: readStringArray(args.vehicle_ids),
+    body_style: readString(args.body_style) || undefined,
+    offer_type: offerTypes.has(offerType) ? (offerType as OfferSearchFilters['offer_type']) : undefined,
+    apr_max: typeof args.apr_max === 'number' && Number.isFinite(args.apr_max) ? args.apr_max : undefined,
+    limit: readNumber(args.limit, 20),
+  })
+  const vehicleIds = [...new Set(hits.map((hit) => hit.vehicleId))]
+  context.retrieval.sql_vehicle_ids = vehicleIds
+
+  return {
+    ok: true,
+    vehicle_ids: vehicleIds,
+    offers: hits.map((hit) => ({
+      vehicle_id: hit.vehicleId,
+      model: hit.model,
+      model_year: hit.modelYear,
+      variant: hit.variant,
+      offer_type: hit.offerType,
+      summary: describeOffer(hit),
+      valid_to: hit.validTo,
+      region: hit.region,
+    })),
+  }
+}
+
 const executeTool = async (call: OpenAIToolCall, context: ToolExecutionContext): Promise<ToolCallResult> => {
   const name = call.function.name as PlannerToolCallName
   const args = parseArguments(call.function.arguments)
@@ -438,6 +469,10 @@ const executeTool = async (call: OpenAIToolCall, context: ToolExecutionContext):
 
   if (name === 'searchKnowledge') {
     return { type: 'tool', value: await executeKnowledgeSearch(args, context) }
+  }
+
+  if (name === 'searchOffers') {
+    return { type: 'tool', value: await executeOfferSearch(args, context) }
   }
 
   return { type: 'tool', value: executeUiActionProposal(name, args, context) }
@@ -521,7 +556,7 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
   }
   const prompt = request.prompt.trim()
   const availableActions = getAvailableTools(uiState).filter(
-    (tool): tool is ToolName => tool !== 'searchVehicles' && tool !== 'searchKnowledge',
+    (tool): tool is ToolName => tool !== 'searchVehicles' && tool !== 'searchKnowledge' && tool !== 'searchOffers',
   )
   const componentCapabilities = getVisibleComponentCapabilities(uiState)
 

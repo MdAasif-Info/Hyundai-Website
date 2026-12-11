@@ -68,6 +68,31 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
       },
     },
   },
+  searchOffers: {
+    type: "function",
+    function: {
+      name: "searchOffers",
+      description:
+        "Look up current Hyundai offers (lease, APR financing, cash savings, special programs) from the offers database. " +
+        "Use for any question about deals, incentives, lease payments, APR or discounts. Results are the only source of offer " +
+        "numbers: never state an offer amount, rate or date that is not in the results. Then show the result on the site: " +
+        "navigate to /vehicles/<id> for one vehicle, or update_vehicle_filters with the returned vehicle_ids.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          vehicle_ids: { type: "array", items: { type: "string" }, description: "Optional. Limit to these vehicles." },
+          body_style: {
+            type: "string",
+            enum: ["SUVs", "Hybrid and EV", "Sedans", "Performance"],
+          },
+          offer_type: { type: "string", enum: ["lease", "finance", "cash", "special_program"] },
+          apr_max: { type: "number", description: "Optional. Only finance offers at or below this APR, e.g. 0 for \"0% APR\"." },
+          limit: { type: "number" },
+        },
+      },
+    },
+  },
   navigate: {
     type: "function",
     function: {
@@ -240,7 +265,7 @@ const toolSchemaMap: Record<ToolName | 'submit_final_answer', FunctionToolSchema
 }
 
 export const getPlannerToolSchemas = (availableActions: ToolName[]) => {
-  const selectedTools: FunctionToolSchema[] = [toolSchemaMap.searchVehicles, toolSchemaMap.searchKnowledge]
+  const selectedTools: FunctionToolSchema[] = [toolSchemaMap.searchVehicles, toolSchemaMap.searchKnowledge, toolSchemaMap.searchOffers]
 
   for (const action of availableActions) {
     const schema = toolSchemaMap[action]

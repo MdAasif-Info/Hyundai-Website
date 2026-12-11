@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { vehicles as staticVehicles, type Vehicle } from '../src/data/hyundaiData.ts'
 
-const mocks = vi.hoisted(() => ({ loadActiveCatalog: vi.fn() }))
+const mocks = vi.hoisted(() => ({ loadActiveCatalog: vi.fn(), loadHeroSlides: vi.fn() }))
 
 vi.mock('./storage.js', async () => {
   const actual = await vi.importActual<typeof import('./storage.js')>('./storage.js')
-  return { ...actual, loadActiveCatalog: mocks.loadActiveCatalog }
+  return { ...actual, loadActiveCatalog: mocks.loadActiveCatalog, loadHeroSlides: mocks.loadHeroSlides }
 })
 
-const fetchCatalog = async () => {
+const fetchPath = async (path: string) => {
   const { createApp } = await import('./index.js')
   const server = await new Promise<import('node:http').Server>((resolve) => {
     const listening = createApp().listen(0, () => resolve(listening))
@@ -16,12 +16,14 @@ const fetchCatalog = async () => {
   try {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('no address')
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/catalog/vehicles`)
+    const response = await fetch(`http://127.0.0.1:${address.port}${path}`)
     return { response, text: await response.text() }
   } finally {
     server.close()
   }
 }
+
+const fetchCatalog = () => fetchPath('/api/catalog/vehicles')
 
 describe('GET /api/catalog/vehicles', () => {
   afterEach(async () => {
@@ -77,5 +79,51 @@ describe('GET /api/catalog/vehicles', () => {
     expect(vehicleIds.has('kona-electric-2025')).toBe(true)
     expect(validRoutes.has('/vehicles/kona-electric-2025')).toBe(true)
     expect(vehicleIds.has(staticVehicles[0].id)).toBe(false)
+  })
+})
+
+describe('GET /api/home/hero', () => {
+  afterEach(async () => {
+    const { resetHeroSlideCache } = await import('./heroSlides.js')
+    const { resetCatalogToStatic } = await import('./catalogStore.js')
+    resetHeroSlideCache()
+    resetCatalogToStatic()
+    vi.clearAllMocks()
+  })
+
+  const slide = {
+    id: 'tucson',
+    variant: 'standard',
+    eyebrow: '2026',
+    headline: 'TUCSON',
+    subhead: null,
+    body: null,
+    offers: [],
+    ctaLabel: 'Learn more',
+    ctaHref: 'https://www.hyundaiusa.com/us/en/vehicles/tucson',
+    desktopImageUrl: 'https://img.example/tucson.webp',
+    mobileImageUrl: null,
+    legal: null,
+  }
+
+  it('serves slides and turns links to known vehicles into in-app routes', async () => {
+    mocks.loadActiveCatalog.mockResolvedValue(staticVehicles)
+    mocks.loadHeroSlides.mockResolvedValue([slide, { ...slide, id: 'offers', ctaHref: 'https://www.hyundaiusa.com/us/en/offers' }])
+
+    const body = JSON.parse((await fetchPath('/api/home/hero')).text) as { source: string; slides: Array<{ ctaHref: string }> }
+
+    expect(body.source).toBe('database')
+    expect(body.slides.map((s) => s.ctaHref)).toEqual(['/vehicles/tucson-2026', 'https://www.hyundaiusa.com/us/en/offers'])
+  })
+
+  it('returns no slides (client keeps its built-in hero) when the database fails', async () => {
+    mocks.loadActiveCatalog.mockResolvedValue(staticVehicles)
+    mocks.loadHeroSlides.mockRejectedValue(new Error('connection refused'))
+
+    const { response, text } = await fetchPath('/api/home/hero')
+
+    expect(response.status).toBe(200)
+    expect(JSON.parse(text)).toEqual({ source: 'none', slides: [] })
+    expect(response.headers.get('cache-control')).toBe('no-store')
   })
 })

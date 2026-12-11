@@ -14,6 +14,7 @@ import { filterLocalVehicles as filterCatalogVehicles } from './agent/catalog.js
 import { getCatalogVehicle, getCatalogVehicles } from './catalogStore.js'
 import { getConfig } from './config.js'
 import { createEmbedding, vectorLiteral } from './embeddings.js'
+import type { HeroSlide } from '../shared/hero.js'
 
 export type SearchResult = Vehicle & {
   score: number
@@ -1411,4 +1412,103 @@ export const buildSearchSummary = (query: string, hits: SearchResult[]) => {
 
   const lead = hits[0]
   return `Top pgvector match for "${query}": ${lead.year} ${lead.model} starting at $${lead.msrp.toLocaleString()}. ${lead.blurb}`
+}
+
+type HeroSlideRow = {
+  id: string
+  variant: HeroSlide['variant']
+  eyebrow: string | null
+  headline: string | null
+  subhead: string | null
+  body: string | null
+  offers: HeroSlide['offers'] | null
+  cta_label: string | null
+  cta_href: string | null
+  desktop_image_url: string
+  mobile_image_url: string | null
+  legal: string | null
+}
+
+/** Active homepage hero slides in site order. */
+export const loadHeroSlides = async (): Promise<HeroSlide[]> => {
+  await ensureSchema()
+  const result = await pool.query<HeroSlideRow>(`
+    select id, variant, eyebrow, headline, subhead, body, offers, cta_label, cta_href,
+           desktop_image_url, mobile_image_url, legal
+    from hero_slides
+    where is_active
+    order by position asc
+  `)
+  return result.rows.map((row) => ({
+    id: row.id,
+    variant: row.variant,
+    eyebrow: row.eyebrow,
+    headline: row.headline,
+    subhead: row.subhead,
+    body: row.body,
+    offers: row.offers ?? [],
+    ctaLabel: row.cta_label,
+    ctaHref: row.cta_href,
+    desktopImageUrl: row.desktop_image_url,
+    mobileImageUrl: row.mobile_image_url,
+    legal: row.legal,
+  }))
+}
+
+export type OfferSearchFilters = {
+  vehicle_ids?: string[]
+  offer_type?: VehicleOffer['offerType']
+  body_style?: string
+  /** Only finance offers at or below this APR, e.g. 0 for "0% APR". */
+  apr_max?: number
+  limit?: number
+}
+
+export type OfferSearchHit = VehicleOffer & { vehicleId: string; model: string }
+
+const offerTypeRank = `case offer_type when 'finance' then 0 when 'cash' then 1 when 'lease' then 2 else 3 end`
+
+/**
+ * Structured offer retrieval for the chatbot. Only active, unexpired offers that are
+ * linked to an active vehicle are returned. Falls back to the in-memory catalog.
+ */
+export const searchOffersSql = async (filters: OfferSearchFilters): Promise<OfferSearchHit[]> => {
+  const limit = Math.min(Math.max(filters.limit ?? 20, 1), 50)
+  const vehicleIds = filters.vehicle_ids?.length
+    ? filters.vehicle_ids
+    : filters.body_style
+      ? getCollectionVehicleIds(filters.body_style)
+      : null
+
+  try {
+    await ensureSchema()
+    const result = await pool.query<OfferRow & { model: string }>(
+      `
+        select o.vehicle_id, o.offer_type, o.title, o.variant, o.model_year, o.region, o.amount::text, o.apr::text,
+               o.term_months, o.monthly_payment::text, o.due_at_signing::text, o.valid_from::text, o.valid_to::text,
+               o.source_url, v.model
+        from vehicle_offers o
+        join vehicle_catalog v on v.id = o.vehicle_id and v.is_active
+        where o.is_active
+          and (o.valid_to is null or o.valid_to >= current_date)
+          and ($1::text[] is null or o.vehicle_id = any($1::text[]))
+          and ($2::text is null or o.offer_type = $2)
+          and ($4::numeric is null or (o.offer_type = 'finance' and o.apr <= $4))
+        order by ${offerTypeRank}, o.apr asc nulls last, o.monthly_payment asc nulls last, o.amount desc nulls last
+        limit $3
+      `,
+      [vehicleIds, filters.offer_type ?? null, limit, filters.apr_max ?? null],
+    )
+    return result.rows.map((row) => ({ ...toVehicleOffer(row), vehicleId: row.vehicle_id, model: row.model }))
+  } catch {
+    return getCatalogVehicles()
+      .filter((vehicle) => !vehicleIds || vehicleIds.includes(vehicle.id))
+      .flatMap((vehicle) =>
+        (vehicle.offers ?? [])
+          .filter((offer) => !filters.offer_type || offer.offerType === filters.offer_type)
+          .filter((offer) => filters.apr_max === undefined || (offer.offerType === 'finance' && offer.apr !== null && offer.apr <= filters.apr_max))
+          .map((offer) => ({ ...offer, vehicleId: vehicle.id, model: vehicle.model })),
+      )
+      .slice(0, limit)
+  }
 }

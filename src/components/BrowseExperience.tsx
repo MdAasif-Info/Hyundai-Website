@@ -1,9 +1,11 @@
 import type { RefObject } from 'react'
 import { ComparisonPanel, VehicleSpecTable } from './ComparisonPanel'
 import { ConceptVehicleCard } from './ConceptVehicleCard'
+import { HeroCarousel } from './HeroCarousel'
 import { HeroVideo } from './HeroVideo'
 import { VehicleCard } from './VehicleCard'
 import type { Vehicle, VehicleSpecKey } from '../data/hyundaiData'
+import type { HeroSlide } from '../../shared/hero'
 
 type BrowseExperienceProps = Readonly<{
   showVehicleView: boolean
@@ -25,6 +27,8 @@ type BrowseExperienceProps = Readonly<{
   onCloseComparison: () => void
   homeHeroVideoUrl: string
   homeHeroPosterUrl: string
+  /** Scraped hero slides; when empty the built-in hero video is shown. */
+  heroSlides: HeroSlide[]
 }>
 
 export function BrowseExperience(props: Readonly<BrowseExperienceProps>) {
@@ -48,11 +52,14 @@ export function BrowseExperience(props: Readonly<BrowseExperienceProps>) {
     onCloseComparison,
     homeHeroVideoUrl,
     homeHeroPosterUrl,
+    heroSlides,
   } = props
 
   return (
     <>
-      {!showVehicleView ? (
+      {!showVehicleView && heroSlides.length > 0 ? (
+        <HeroCarousel slides={heroSlides} />
+      ) : !showVehicleView ? (
         <section className="hero-home hero-home--expanded">
           <HeroVideo videoUrl={homeHeroVideoUrl} posterUrl={homeHeroPosterUrl} />
           <div className="hero-text-scrim" aria-hidden="true" />
