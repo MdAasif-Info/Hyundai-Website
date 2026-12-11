@@ -194,7 +194,7 @@ export const categories: VehicleCategory[] = [
 export const quickPrompts = [
   'Show me electric models under $40k',
   'Which SUVs are hybrid?',
-  'Find performance-focused options',
+  'Guide me: recommend the best SUVs under $50,000',
   'Compare Tucson and Santa Fe',
   'Show me cars with 0% APR financing',
 ]

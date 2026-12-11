@@ -1,6 +1,7 @@
 import type { Vehicle } from '../data/hyundaiData'
 import type { AgentTurnRequest, AgentTurnResponse, SessionBootstrapResponse, SyncStateRequest, SyncStateResponse, UIAction, UIState } from '../../shared/agent'
 import type { SessionEvent, SessionResumeData } from '../../shared/sessionEvents'
+import type { GuideState } from '../../shared/guide'
 import { getAccessToken, hasPersistedAuthSession, refreshAccessToken } from './authClient'
 
 export type RemoteSearchHit = Vehicle & {
@@ -176,6 +177,23 @@ export const fetchAgentTurn = async (payload: AgentTurnRequest) => {
   if (!response.ok) {
     const text = await response.text()
     throw new Error(text || 'Agent turn request failed')
+  }
+
+  return parseJson<AgentTurnResponse>(response)
+}
+
+export const fetchGuideStep = async (payload: { state: GuideState; ui_state: UIState; last_actions: UIAction[] }) => {
+  const response = await authedFetch('/api/agent/guide', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(text || 'Guide request failed')
   }
 
   return parseJson<AgentTurnResponse>(response)

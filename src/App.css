@@ -1994,6 +1994,147 @@
   max-width: 84%;
 }
 
+/* ---- Guided "quick questions" card ---- */
+.guide-card {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.4rem 0 0.2rem;
+  animation: hero-fade-in 260ms ease;
+}
+
+.guide-card__box {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.9rem 0.85rem 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 14px;
+  min-inline-size: 0;
+}
+
+.guide-card__box legend {
+  padding: 0 0.5rem;
+  margin: 0 auto;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.guide-card__intro,
+.guide-card__question,
+.guide-card__help,
+.guide-card__hint {
+  margin: 0;
+  color: #e9f0f7;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.guide-card__help {
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #c9d6e3;
+  font-size: 0.78rem;
+}
+
+.guide-card__divider {
+  width: 3rem;
+  margin: 0.1rem auto 0;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.guide-card__hint {
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.guide-card__checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.8rem;
+}
+
+.guide-card__check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #e9f0f7;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.guide-card__check input {
+  width: 0.95rem;
+  height: 0.95rem;
+  accent-color: #22b8ff;
+}
+
+.guide-card__options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.guide-card__chip {
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.guide-card__chip:hover:not(:disabled),
+.guide-card__chip:focus-visible {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.guide-card__chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.guide-card__chip--ghost {
+  justify-self: center;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.guide-card__next {
+  min-width: 5.5rem;
+}
+
+.guide-card__nav {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.guide-card__nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(7, 12, 18, 0.6);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide-card__nav-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .message.welcome-bubble {
   max-width: 14.75rem;
   padding: 0.6rem 0.72rem;

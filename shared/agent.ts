@@ -1,4 +1,5 @@
 import type { VehicleSpecKey } from './vehicleSpecs'
+import type { GuideTurn } from './guide.js'
 
 export type FilterState = {
   body_style?: string
@@ -210,6 +211,8 @@ export type AgentTurnResponse = {
     semantic_vehicle_ids: string[]
   }
   validation: AgentValidation
+  /** Present when the turn is part of a guided "quick questions" search. */
+  guide?: GuideTurn
 }
 
 export const ALL_TOOL_NAMES = [

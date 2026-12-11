@@ -6,6 +6,7 @@ import hyundaiHeaderLogo from './assets/fifa-logo-hyundai.png'
 import { BrowseExperience } from './components/BrowseExperience'
 import { ProfileMenu } from './components/ProfileMenu'
 import { PromptSuggestions } from './components/PromptSuggestions'
+import { GuideCard } from './components/GuideCard'
 import { WelcomePopup } from './components/WelcomePopup'
 import {
   categories,
@@ -21,6 +22,7 @@ import { composeChatAnswer } from './lib/semanticSearch'
 import {
   fetchAgentTurn,
   fetchBootstrap,
+  fetchGuideStep,
   fetchApiHealth,
   fetchSyncState,
 } from './lib/searchApi'
@@ -59,6 +61,7 @@ import {
   readSuppressBootstrapHistory,
 } from './lib/sessionEvents'
 import type { SessionResumeData, SessionSummaryExtract } from '../shared/sessionEvents'
+import type { GuideState, GuideTurn } from '../shared/guide'
 import type { AgentMessage, AgentTurnInputSource, AgentUsage, AuthStatus, ConversationStateSnapshot, SessionBootstrapResponse, SyncStateRequest, UIAction, UIState } from '../shared/agent'
 
 type ApiStatus =
@@ -221,6 +224,10 @@ const findVehiclesByIds = (ids: string[]) =>
 
 const sameSuggestions = (left: string[], right: string[]) =>
   left.length === right.length && left.every((value, index) => value === right[index])
+
+/** Identifies the grid a set of pinned suggestion chips belongs to. */
+const suggestionPinKey = (state: UIState) =>
+  `${state.current_page}|${(state.active_filters.ids ?? []).join(',')}|${state.highlighted_vehicle_id ?? ''}`
 
 const buildContextualSuggestions = ({
   isDetailRoute,
@@ -481,6 +488,9 @@ function App() {
   const [uiState, setUiState] = useState<UIState>(() => buildInitialUiStateFromPathname(location.pathname))
   const [messages, setMessages] = useState<AgentMessage[]>(initialMessages)
   const [followUpSuggestions, setFollowUpSuggestions] = useState<string[]>(quickPrompts)
+  // Active guided "quick questions" search, if any.
+  const [guide, setGuide] = useState<GuideTurn | null>(null)
+  const pinnedSuggestionsRef = useRef<{ key: string; suggestions: string[] } | null>(null)
   const [comparisonMessage, setComparisonMessage] = useState<string | null>(null)
   const [activeSpecView, setActiveSpecView] = useState<ActiveSpecView | null>(null)
   const [lastActions, setLastActions] = useState<UIAction[]>([])
@@ -802,6 +812,7 @@ function App() {
     setAuthStatus({ kind: 'guest', guest_session_id: '' })
     setConversationId(null)
     setMessages(initialMessages)
+    setGuide(null)
     setUiState(fallbackUiState)
     setLastActions([])
     setActiveSpecView(null)
@@ -836,6 +847,7 @@ function App() {
     setAuthStatus(null)
     setSessionResume(null)
     setMessages(initialMessages)
+    setGuide(null)
     await refreshBootstrapState()
     globalThis.location.reload()
   }
@@ -1050,6 +1062,14 @@ function App() {
   }, [uiState, comparisonVehicles.length])
 
   useEffect(() => {
+    // Chips from a finished guide stay until the user changes the view.
+    const pinned = pinnedSuggestionsRef.current
+    if (pinned && pinned.key === suggestionPinKey(uiState)) {
+      setFollowUpSuggestions((current) => (sameSuggestions(current, pinned.suggestions) ? current : pinned.suggestions))
+      return
+    }
+    pinnedSuggestionsRef.current = null
+
     const nextSuggestions = buildContextualSuggestions({
       isDetailRoute,
       uiState,
@@ -1094,6 +1114,7 @@ function App() {
     setComparisonMessage(null)
     setSessionResume(null)
     setMessages(initialMessages)
+    setGuide(null)
     setActiveSpecView(null)
 
     commitLocalUiState({
@@ -1147,6 +1168,7 @@ function App() {
 
     setIsSubmitting(true)
     setInput('')
+    setGuide(null)
     setMessages((current) => [...current, { role: 'user', content: question }])
 
     let content = ''
@@ -1181,16 +1203,21 @@ function App() {
           : suggestionIds.length > 0
             ? findVehiclesByIds(suggestionIds)
             : deriveVisibleVehicles(vehicles, projectedState).slice(0, 4)
-      content = buildAssistantReplyContent({
-        responseText: response.response,
-        intent: response.intent,
-        uiAction: nextAction,
-        suggestionVehicles:
-          response.intent.vehicle_ids && response.intent.vehicle_ids.length > 0
-            ? findVehiclesByIds(response.intent.vehicle_ids)
-            : suggestionVehicles,
-        preferredCollection: projectedState.active_filters.body_style,
-      })
+      content = response.guide
+        ? response.response
+        : buildAssistantReplyContent({
+            responseText: response.response,
+            intent: response.intent,
+            uiAction: nextAction,
+            suggestionVehicles:
+              response.intent.vehicle_ids && response.intent.vehicle_ids.length > 0
+                ? findVehiclesByIds(response.intent.vehicle_ids)
+                : suggestionVehicles,
+            preferredCollection: projectedState.active_filters.body_style,
+          })
+      if (response.guide?.step) {
+        setGuide(response.guide)
+      }
       setActiveSpecView(
         response.highlighted_specs && response.highlighted_specs.length > 0 && (response.intent.vehicle_ids?.length ?? 0) > 0
           ? {
@@ -1200,7 +1227,13 @@ function App() {
           : null,
       )
       responseUsage = response.usage
-      setFollowUpSuggestions(Array.isArray(response.suggestions) && response.suggestions.length > 0 ? response.suggestions : quickPrompts)
+      setFollowUpSuggestions(
+        response.guide?.step
+          ? []
+          : Array.isArray(response.suggestions) && response.suggestions.length > 0
+            ? response.suggestions
+            : quickPrompts,
+      )
       if (apiStatus.state !== 'ready') {
         setApiStatus({ state: 'ready', provider: 'api', documentCount: 0 })
       }
@@ -1243,6 +1276,72 @@ function App() {
     setIsSubmitting(false)
   }
 
+  const runGuideStep = async (state: GuideState) => {
+    if (isSubmitting) {
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const response = await fetchGuideStep({
+        state,
+        ui_state: uiStateRef.current,
+        last_actions: lastActionsRef.current,
+      })
+      if (!response.guide?.step && response.suggestions.length > 0) {
+        pinnedSuggestionsRef.current = {
+          key: suggestionPinKey(applyUiAction(uiStateRef.current, response.ui_action)),
+          suggestions: response.suggestions,
+        }
+      }
+      dispatchAssistantAction(response.ui_action)
+      if (response.guide?.step) {
+        setGuide(response.guide)
+      } else {
+        // Finished: the recommendation becomes a normal chat message with follow-up chips.
+        setGuide(null)
+        logSessionEvent(makeChatEvent('assistant', response.response))
+        setMessages((current) => [...current, { role: 'assistant', content: response.response, usage: null }])
+        setFollowUpSuggestions(response.suggestions.length > 0 ? response.suggestions : quickPrompts)
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Guide request failed'
+      setMessages((current) => [
+        ...current,
+        { role: 'assistant', content: `Sorry, I couldn't load the next question (${message}). Please try again.`, usage: null },
+      ])
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleGuideAnswer = (values: string[], labels: string[]) => {
+    if (!guide?.step) {
+      return
+    }
+    logSessionEvent(makeChatEvent('user', labels.join(', ')))
+    void runGuideStep({
+      ...guide.state,
+      answers: [...guide.state.answers, { questionId: guide.step.questionId, values }],
+    })
+  }
+
+  const handleGuideBack = () => {
+    if (!guide || guide.state.answers.length === 0) {
+      return
+    }
+    void runGuideStep({ ...guide.state, answers: guide.state.answers.slice(0, -1) })
+  }
+
+  const handleGuideCancel = () => {
+    setGuide(null)
+    setFollowUpSuggestions(quickPrompts)
+    setMessages((current) => [
+      ...current,
+      { role: 'assistant', content: 'No problem. Ask me anything, or say "Guide me" to start the quick questions again.', usage: null },
+    ])
+  }
+
   const handleAuthResolved = async (resumeData: SessionResumeData | null, options: AuthResolvedOptions = {}) => {
     const nextSessionResume = resumeData?.withinTtl ? resumeData : null
 
@@ -1269,6 +1368,7 @@ function App() {
       setUiState(resetUiState)
       setLastActions([])
       setMessages(initialMessages)
+    setGuide(null)
       setActiveSpecView(null)
       suppressWelcomePopupRef.current = true
       setIsWelcomePopupOpen(false)
@@ -1559,6 +1659,16 @@ function App() {
                 ) : null}
               </div>
             ))}
+            {guide?.step ? (
+              <GuideCard
+                key={`${guide.step.questionId}-${guide.state.answers.length}`}
+                guide={guide}
+                disabled={isSubmitting}
+                onAnswer={handleGuideAnswer}
+                onBack={handleGuideBack}
+                onCancel={handleGuideCancel}
+              />
+            ) : null}
             {isSubmitting ? (
               <div className="message-row assistant">
                 <div className="message assistant thinking-indicator" aria-label="HeyHyundai is thinking">
@@ -1573,7 +1683,9 @@ function App() {
             ) : null}
           </div>
 
-          <PromptSuggestions prompts={followUpSuggestions} onSelect={(prompt) => void submitPrompt(prompt)} />
+          {guide?.step ? null : (
+            <PromptSuggestions prompts={followUpSuggestions} onSelect={(prompt) => void submitPrompt(prompt)} />
+          )}
 
           <label className="composer" htmlFor="chat-input">
             <div className="composer-shell">

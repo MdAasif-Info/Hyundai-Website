@@ -5,9 +5,10 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { authRouter } from './auth/routes.js'
 import { resolveIdentity } from './auth/middleware.js'
 import { initialUiState, applyUiAction } from '../src/lib/uiState.js'
-import type { AgentMessage, SessionBootstrapResponse, SyncStateResponse, UIAction, UIState } from '../shared/agent.js'
+import type { AgentMessage, AgentTurnResponse, SessionBootstrapResponse, SyncStateResponse, UIAction, UIState } from '../shared/agent.js'
 import type { SessionEvent } from '../shared/sessionEvents.js'
 import { getVehicleById } from './agent/catalog.js'
+import { isGuideRequest, runGuide, sanitizeGuideState, startGuide, type GuideResult } from './agent/guide.js'
 import { repairUiAction, validateUiAction } from './agent/validation.js'
 import { ensureFreshCatalog, getCatalogStatus, getCatalogVehicles, startCatalogRefresh, toPublicVehicle } from './catalogStore.js'
 import { getCachedHeroSlides, toInAppHref } from './heroSlides.js'
@@ -49,6 +50,37 @@ const hasUiStateSeed = (value: unknown): value is UIState =>
 
 const buildLastActions = (current: UIAction[], nextAction: UIAction | null) =>
   nextAction ? [...current.slice(-4), nextAction] : current
+
+/** Wraps a guide step in the normal agent turn shape. The UI action is validated like any planner action. */
+const buildGuideTurnResponse = (result: GuideResult, uiState: UIState, conversationId: string, prompt?: string): AgentTurnResponse => {
+  const validation = validateUiAction(result.uiAction, uiState)
+  const uiAction = validation.status === 'failed' ? null : result.uiAction
+  console.log(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      planner: 'guide',
+      prompt: prompt ?? null,
+      answers: result.guide.state.answers,
+      question: result.guide.step?.questionId ?? 'done',
+      match_count: result.guide.match_count,
+      ui_action: uiAction,
+      validation,
+    }),
+  )
+  return {
+    ok: true,
+    conversation_id: conversationId,
+    intent: { type: 'guided_search', ...(prompt ? { query: prompt } : {}), vehicle_ids: result.guide.vehicle_ids },
+    ui_action: uiAction,
+    response: result.response,
+    suggestions: result.suggestions,
+    usage: null,
+    tools_called: ['guide'],
+    retrieval: { sql_vehicle_ids: result.guide.vehicle_ids, semantic_vehicle_ids: [] },
+    validation,
+    guide: result.guide,
+  }
+}
 
 const resolveRequestIdentity = (request: Request) => {
   if (request.userId) {
@@ -298,7 +330,7 @@ export const createApp = () => {
       ? requestLastActions
       : (persistedState?.lastActions as UIAction[] | undefined ?? [])
 
-    const plannerResponse = await executeAgentTurn({
+    const agentRequest = {
       prompt,
       conversation_id: conversation.id,
       ui_state: plannerUiState,
@@ -306,9 +338,13 @@ export const createApp = () => {
       last_actions: plannerLastActions,
       input_source:
         inputSource?.type === 'category_button' && typeof inputSource.category === 'string'
-          ? { type: 'category_button', category: inputSource.category }
-          : { type: 'free_text' },
-    })
+          ? { type: 'category_button' as const, category: inputSource.category }
+          : { type: 'free_text' as const },
+    }
+    // "Guide me…" prompts start the guided quick-questions flow instead of a planner turn.
+    const plannerResponse = isGuideRequest(prompt) && agentRequest.input_source.type === 'free_text'
+      ? buildGuideTurnResponse(startGuide(prompt), plannerUiState, conversation.id, prompt)
+      : await executeAgentTurn(agentRequest)
 
     const resultingUiState = applyUiAction(plannerUiState, plannerResponse.ui_action)
     const resultingLastActions = buildLastActions(plannerLastActions, plannerResponse.ui_action)
@@ -324,6 +360,44 @@ export const createApp = () => {
       ...plannerResponse,
       conversation_id: conversation.id,
     })
+  }))
+
+  app.post('/api/agent/guide', resolveIdentity, asyncRoute(async (request, response) => {
+    const identity = resolveRequestIdentity(request)
+    if (!identity) {
+      response.status(500).json({ ok: false, message: 'request identity was not resolved' })
+      return
+    }
+
+    const state = sanitizeGuideState(request.body?.state)
+    if (!state) {
+      response.status(400).json({ ok: false, message: 'state is required' })
+      return
+    }
+
+    const conversation = await getOrCreateConversation(identity)
+    const persistedState = await getConversationState(conversation.id)
+    const uiState = hasUiStateSeed(request.body?.ui_state)
+      ? readUiStateSeed(request.body?.ui_state)
+      : (persistedState?.uiState as UIState | undefined ?? initialUiState)
+    const lastActions = Array.isArray(request.body?.last_actions)
+      ? readLastActionsSeed(request.body?.last_actions)
+      : (persistedState?.lastActions as UIAction[] | undefined ?? [])
+
+    const guideResponse = buildGuideTurnResponse(runGuide(state), uiState, conversation.id)
+    if (!guideResponse.guide?.step) {
+      await appendMessage(conversation.id, 'assistant', guideResponse.response)
+    }
+    if (guideResponse.ui_action) {
+      await recordInteractionEvent(conversation.id, guideResponse.ui_action.type, guideResponse.ui_action)
+    }
+    await upsertConversationState(
+      conversation.id,
+      applyUiAction(uiState, guideResponse.ui_action),
+      buildLastActions(lastActions, guideResponse.ui_action),
+    )
+
+    response.json(guideResponse)
   }))
 
   app.post('/api/chat/sync-state', resolveIdentity, asyncRoute(async (request, response) => {

@@ -209,6 +209,14 @@ The React app renders the bundled catalog immediately, then replaces it with `GE
 
 Offer formatting and ranking live in [shared/offers.ts](shared/offers.ts) and are shared by the UI and the chatbot.
 
+### Guided "quick questions" search
+
+Prompts like "Guide me – recommend the best SUVs under $50,000", "help me choose" or "which SUV should I buy?" start a guided flow in the chat instead of a planner turn ([server/agent/guide.ts](server/agent/guide.ts), card in [src/components/GuideCard.tsx](src/components/GuideCard.tsx)).
+
+- Questions: vehicle type → budget → seats → fuel type (pick up to 3, or **Help me decide**: charging outlet → daily commute → recommended fuel types pre-ticked) → what matters most. Anything already in the prompt is skipped, and only options that still match at least one vehicle are shown.
+- Every answer returns a validated `update_vehicle_filters` action, so the grid narrows next to the chat with the live match count. The final step highlights the top pick and shows follow-up chips.
+- **Back** drops the last answer and **Cancel** closes the card. The flow is stateless: the client sends the answers so far to `POST /api/agent/guide`.
+
 ## Retrieval behavior
 
 Use SQL for structured, filterable prompts such as:
