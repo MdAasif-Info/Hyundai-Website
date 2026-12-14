@@ -1,10 +1,12 @@
 import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
 import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
-import type { AgentTurnInputSource, FilterState } from '../../shared/agent.js'
+import type { AgentTurnInputSource, FilterState, UIState } from '../../shared/agent.js'
 import {
   buildDefaultPerformanceSpecResponse,
   buildHighlightedVehicleSpecResponse,
   detectVehicleSpecKeys,
+  getVisibleVehicleSpecRows,
+  vehicleSpecRows,
 } from '../../src/lib/vehicleSpecs.js'
 import {
   detectCategory,
@@ -114,6 +116,74 @@ export const resolveComparisonVehicleMatches = (prompt: string) => {
   }
 
   return vehicleMatches.slice(0, 2)
+}
+
+const PERFORMANCE_SPEC_KEYS: VehicleSpecKey[] = ['engineDescription', 'horsepower', 'torque', 'electricMotorOutput', 'drivetrain']
+const performanceFocusPattern = /\bperformance\b|\bpower(?:ful)?\b|\bfaster\b|\bquicker\b|\bacceleration\b|\bsportier\b/i
+const comparisonFollowUpPattern = /\b(compare|comparison|difference|differ|better|best|more|which one|what about|how about|highlight|show)\b/i
+
+/** Spec rows a comparison prompt asks about ("compare their drivetrain", "which has more power"). */
+export const detectComparisonFocusSpecs = (prompt: string): VehicleSpecKey[] => {
+  const keys = new Set(detectVehicleSpecKeys(prompt))
+  if (performanceFocusPattern.test(prompt)) {
+    PERFORMANCE_SPEC_KEYS.forEach((key) => keys.add(key))
+  }
+  return vehicleSpecRows.map((row) => row.key).filter((key) => keys.has(key))
+}
+
+export type ComparisonRequest = { vehicles: Vehicle[]; highlightedSpecs: VehicleSpecKey[]; isFollowUp: boolean }
+
+/**
+ * A comparison the comparison view should open, with the rows the user asked about:
+ * - "compare TUCSON and SANTA FE drivetrain" (2–3 named models), or
+ * - a follow-up such as "which one has more power?" while a comparison is already open.
+ */
+export const resolveComparisonRequest = (
+  prompt: string,
+  uiState?: Pick<UIState, 'open_modal' | 'comparison_vehicle_ids'>,
+  findVehicle?: (id: string) => Vehicle | null,
+): ComparisonRequest | null => {
+  const namedVehicles = findVehicleMatchesInPrompt(prompt)
+  const focus = detectComparisonFocusSpecs(prompt)
+
+  if (requiresComparison(prompt) && namedVehicles.length >= 2) {
+    const vehicles = namedVehicles.slice(0, 3)
+    return { vehicles, highlightedSpecs: getVisibleVehicleSpecRows(vehicles, focus).map((row) => row.key), isFollowUp: false }
+  }
+
+  const comparisonIsOpen = uiState?.open_modal === 'comparison' && uiState.comparison_vehicle_ids.length >= 2
+  if (comparisonIsOpen && findVehicle && namedVehicles.length === 0 && focus.length > 0 && comparisonFollowUpPattern.test(prompt)) {
+    const vehicles = uiState.comparison_vehicle_ids
+      .map(findVehicle)
+      .filter((vehicle): vehicle is Vehicle => Boolean(vehicle))
+      .slice(0, 3)
+    const highlightedSpecs = getVisibleVehicleSpecRows(vehicles, focus).map((row) => row.key)
+    if (vehicles.length >= 2 && highlightedSpecs.length > 0) {
+      return { vehicles, highlightedSpecs, isFollowUp: true }
+    }
+  }
+
+  return null
+}
+
+const joinNames = (names: string[]) =>
+  names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`
+
+export const buildComparisonResponse = ({ vehicles, highlightedSpecs }: ComparisonRequest) => {
+  const names = joinNames(vehicles.map((vehicle) => vehicle.model))
+  const rows = getVisibleVehicleSpecRows(vehicles, highlightedSpecs)
+  if (rows.length === 0) {
+    return `Opening a comparison for ${names}.`
+  }
+
+  const sections = rows.map((row) =>
+    [`- ${row.label}:`, ...vehicles.map((vehicle) => `  ${vehicle.model}: ${row.getValue(vehicle)}`)].join('\n'),
+  )
+  return [
+    `Comparing ${names} with ${joinNames(rows.map((row) => row.label.toLowerCase()))} highlighted.`,
+    '',
+    ...sections,
+  ].join('\n')
 }
 
 export const buildConstrainedVehicleResponse = (vehicle: { year: number; model: string }, filters: FilterState) => {

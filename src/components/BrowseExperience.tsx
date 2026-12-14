@@ -14,6 +14,8 @@ type BrowseExperienceProps = Readonly<{
   visibleVehicles: Vehicle[]
   selectedComparisonVehicleIds: string[]
   comparisonVehicles: Vehicle[]
+  /** Spec rows to highlight in the comparison view (from a chat comparison prompt). */
+  comparisonHighlightedSpecs: VehicleSpecKey[]
   comparisonMessage: string | null
   highlightedVehicleId: string | null
   specTableVehicles: Vehicle[]
@@ -39,6 +41,7 @@ export function BrowseExperience(props: Readonly<BrowseExperienceProps>) {
     visibleVehicles,
     selectedComparisonVehicleIds,
     comparisonVehicles,
+    comparisonHighlightedSpecs,
     comparisonMessage,
     highlightedVehicleId,
     specTableVehicles,
@@ -141,7 +144,11 @@ export function BrowseExperience(props: Readonly<BrowseExperienceProps>) {
 
       {openModal === 'comparison' && comparisonVehicles.length >= 2 ? (
         <section className="comparison-panel" aria-label="Comparison view" ref={comparisonSectionRef}>
-          <ComparisonPanel comparisonVehicles={comparisonVehicles} onClose={onCloseComparison} />
+          <ComparisonPanel
+            comparisonVehicles={comparisonVehicles}
+            highlightedSpecs={comparisonHighlightedSpecs}
+            onClose={onCloseComparison}
+          />
         </section>
       ) : null}
     </>

@@ -47,6 +47,14 @@ const formatAvailabilityLabel = (availability: NonNullable<Vehicle['safetyFeatur
   }
 }
 
+/** "Standard on Limited. Using a front camera…" -> tag "Standard on Limited" + the rest as the description. */
+const splitSafetyAvailability = (feature: NonNullable<Vehicle['safetyFeatures']>[number]) => {
+  const match = feature.description.match(/^((?:standard|available) on [^.]{1,80})\.\s*(.+)$/i)
+  return match
+    ? { label: match[1], description: match[2] }
+    : { label: formatAvailabilityLabel(feature.availability), description: feature.description }
+}
+
 const formatBaseModelLabel = (baseModelId: string) =>
   baseModelId
     .split('-')
@@ -555,7 +563,7 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
         <p className="eyebrow">Vehicle Detail</p>
         <h1>Vehicle not found</h1>
         <p>We could not find that model in the current prototype catalog.</p>
-        <Link className="detail-back-link" to="/">
+        <Link className="detail-back-link" to="/" state={{ restoreLineup: true }}>
           Back to lineup
         </Link>
       </section>
@@ -581,7 +589,7 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
         </div>
 
         <div className="vehicle-detail-hero__copy vehicle-stage__copy">
-          <Link className="detail-back-link" to="/">
+          <Link className="detail-back-link" to="/" state={{ restoreLineup: true }}>
             <span aria-hidden="true">&#8592;</span> Back to lineup
           </Link>
           <p className="eyebrow">
@@ -914,7 +922,10 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
           <div className="safety-carousel" aria-label="Hyundai SmartSense feature cards">
             <div className="safety-carousel__track" key={safeActiveSafetyPage}>
               {visibleSafetyFeatures.map((feature, index) => {
-                const media = resolveSafetyMedia(feature)
+                const media = feature.imageUrl
+                  ? { src: feature.imageUrl, alt: `Hyundai ${feature.name} illustration` }
+                  : resolveSafetyMedia(feature)
+                const availability = splitSafetyAvailability(feature)
 
                 return (
                   <article className="safety-feature-card spotlight" key={`${feature.slug}-${index}`} style={staggerStyle(index)}>
@@ -930,9 +941,9 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
                       ) : null}
                     </div>
                     <div className="safety-feature-card__copy">
-                      <span>{formatAvailabilityLabel(feature.availability)}</span>
+                      <span>{availability.label}</span>
                       <strong>{feature.name}</strong>
-                      <p>{feature.description}</p>
+                      <p>{availability.description}</p>
                     </div>
                   </article>
                 )

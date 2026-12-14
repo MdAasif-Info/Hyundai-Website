@@ -474,7 +474,7 @@ describe('executeToolCallingAgentTurn', () => {
     expect(response.response).toContain('The following Hyundai models are available with Forward Collision-Avoidance Assist with Pedestrian Detection (FCA-Ped):')
   })
 
-  it('deterministically returns highlighted spec keys and supports 3-vehicle spec comparisons', async () => {
+  it('deterministically returns highlighted spec keys and opens a 3-vehicle comparison with the requested spec highlighted', async () => {
     const fetchMock = vi.fn()
     globalThis.fetch = fetchMock as unknown as typeof fetch
 
@@ -485,13 +485,12 @@ describe('executeToolCallingAgentTurn', () => {
     })
 
     expect(response.intent).toEqual({
-      type: 'answer_question',
-      query: 'compare cargo space for TUCSON Hybrid, SANTA FE Hybrid, and PALISADE',
+      type: 'compare_vehicles',
       vehicle_ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
     })
     expect(response.ui_action).toEqual({
-      type: 'update_vehicle_filters',
-      filters: { ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+      type: 'compare_vehicles',
+      vehicle_ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
     })
     expect(response.highlighted_specs).toEqual(['cargoVolume'])
     expect(response.response).toContain('Cargo volume')

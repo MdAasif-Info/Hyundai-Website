@@ -31,6 +31,8 @@ export type ScrapedVehicle = {
   heroPosterUrl?: string
   /** Full-bleed lifestyle photo from the model page hero. */
   heroImageUrl?: string
+  /** Hyundai SmartSense features listed on the model page. */
+  safetyFeatures?: NonNullable<Vehicle['safetyFeatures']>
   /** 'api' or 'dom': recorded for observability. */
   source: 'api' | 'dom'
 }

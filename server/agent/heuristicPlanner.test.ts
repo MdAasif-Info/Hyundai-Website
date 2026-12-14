@@ -378,20 +378,46 @@ describe('executeHeuristicAgentTurn', () => {
     }
   })
 
-  it('returns highlighted spec keys and supports 3-vehicle spec comparisons', async () => {
+  it('opens a comparison with performance rows highlighted', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'compare IONIQ 9 vs IONIQ 5 N performance',
+    })
+
+    expect(response.ui_action).toEqual({ type: 'compare_vehicles', vehicle_ids: ['ioniq-9-2026', 'ioniq-5-n-2025'] })
+    expect(response.highlighted_specs).toEqual(expect.arrayContaining(['horsepower', 'torque', 'drivetrain']))
+    expect(response.response).toContain('highlighted')
+  })
+
+  it('highlights a spec on the comparison that is already open for a follow-up question', async () => {
+    const response = await executeHeuristicAgentTurn({
+      ...baseRequest,
+      prompt: 'what about the drivetrain?',
+      ui_state: {
+        ...baseUiState,
+        open_modal: 'comparison',
+        current_component: 'ComparisonComponent',
+        comparison_vehicle_ids: ['tucson-2026', 'santa-fe-2026'],
+      },
+    })
+
+    expect(response.ui_action).toEqual({ type: 'compare_vehicles', vehicle_ids: ['tucson-2026', 'santa-fe-2026'] })
+    expect(response.highlighted_specs).toEqual(['drivetrain'])
+  })
+
+  it('returns highlighted spec keys and opens a 3-vehicle comparison with the requested spec highlighted', async () => {
     const response = await executeHeuristicAgentTurn({
       ...baseRequest,
       prompt: 'compare cargo space for TUCSON Hybrid, SANTA FE Hybrid, and PALISADE',
     })
 
     expect(response.intent).toEqual({
-      type: 'answer_question',
-      query: 'compare cargo space for TUCSON Hybrid, SANTA FE Hybrid, and PALISADE',
+      type: 'compare_vehicles',
       vehicle_ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
     })
     expect(response.ui_action).toEqual({
-      type: 'update_vehicle_filters',
-      filters: { ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'] },
+      type: 'compare_vehicles',
+      vehicle_ids: ['tucson-hybrid-2026', 'santa-fe-hybrid-2026', 'palisade-2026'],
     })
     expect(response.highlighted_specs).toEqual(['cargoVolume'])
     expect(response.response).toContain('Cargo volume')

@@ -4,6 +4,7 @@ import { scraperConfig } from '../config.ts'
 import { createLogger } from '../logger.ts'
 import type { FuelType, ScrapedTrim, ScrapedVehicle } from '../types.ts'
 import { mergeSiteTrims, scrapeModelPage } from './modelPage.ts'
+import { buildSafetyLibrary, featuresFromSafetyTable, parseSmartSenseCards, type SafetyTableRow } from './smartSense.ts'
 
 const log = createLogger('extract.vehicles')
 
@@ -298,6 +299,7 @@ export const scrapeVehicles = async (session: ScraperSession): Promise<VehicleSc
   const attempts: AttemptLog[] = []
   const vehicles: ScrapedVehicle[] = []
   const protectedIds: string[] = []
+  const tableOnlySafety: Array<{ vehicle: ScrapedVehicle; table: SafetyTableRow[] }> = []
   const complete = { production: true, upcoming: true }
   let seeds: ModelSeed[] = []
   let source: 'api' | 'dom' = 'api'
@@ -356,12 +358,28 @@ export const scrapeVehicles = async (session: ScraperSession): Promise<VehicleSc
       vehicle.heroVideoUrl = content.heroVideoUrl
       vehicle.heroPosterUrl = content.heroPosterUrl
       vehicle.heroImageUrl = content.heroImageUrl
+      const cardFeatures = parseSmartSenseCards(content.smartSenseCards, content.safetyTable, vehicle.model, vehicle.trims.length)
+      vehicle.safetyFeatures = cardFeatures.length > 0 ? cardFeatures : undefined
+      if (cardFeatures.length === 0 && content.safetyTable.length > 0) {
+        tableOnlySafety.push({ vehicle, table: content.safetyTable })
+      }
       attempts.push({ url: pageUrl, ok: true })
       vehicles.push(vehicle)
     } catch (error) {
       attempts.push({ url: pageUrl, ok: false, error: String(error) })
       protectedIds.push(vehicle.id)
       log.warn('model page failed; row left unchanged', { slug: seed.slug, error })
+    }
+  }
+
+  // Pages with only the SmartSense specs table: build features from it, borrowing
+  // descriptions and images from the carousels of the other models read above.
+  if (tableOnlySafety.length > 0) {
+    const library = buildSafetyLibrary(vehicles.map((entry) => entry.safetyFeatures ?? []))
+    for (const { vehicle, table } of tableOnlySafety) {
+      const features = featuresFromSafetyTable(table, vehicle.model, library)
+      vehicle.safetyFeatures = features.length > 0 ? features : undefined
+      log.info('safety features built from specs table', { id: vehicle.id, features: features.length })
     }
   }
 

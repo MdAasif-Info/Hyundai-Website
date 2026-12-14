@@ -3,6 +3,7 @@ import { scraperConfig } from '../config.ts'
 import { createLogger } from '../logger.ts'
 import type { FuelType, ScrapedTrim } from '../types.ts'
 import type { TrimFuelType } from '../../src/data/hyundaiData.ts'
+import type { RawSmartSenseCard, SafetyTableRow } from './smartSense.ts'
 
 const log = createLogger('extract.modelPage')
 
@@ -21,6 +22,9 @@ export type ModelPageContent = {
   heroPosterUrl?: string
   heroImageUrl?: string
   siteTrims: SiteTrim[]
+  /** Raw SmartSense carousel cards and specs-table rows; see smartSense.ts. */
+  smartSenseCards: RawSmartSenseCard[]
+  safetyTable: SafetyTableRow[]
 }
 
 type RawVideo = { asset: string; videoServerUrl: string; imageServerUrl: string }
@@ -209,7 +213,69 @@ export const scrapeModelPage = async (session: ScraperSession, slug: string): Pr
       })
     }
 
-    const content: ModelPageContent = { siteTrims, heroImageUrl: pickLargestImage(heroImageCandidates) }
+    // SmartSense cards are lazy-rendered into a carousel; read every slide, visible or not.
+    // Most carousels have a "Hyundai SmartSense" heading; some (VENUE, SONATA Hybrid) are
+    // recognised by their card titles instead.
+    const smartSenseCards = await page.$$eval(
+      selectors.smartSenseContainer,
+      (containers, sel) => {
+        const titlesOf = (node: Element) => [...node.querySelectorAll(sel.smartSenseTitle)].map((title) => title.textContent ?? '')
+        const looksLikeSmartSense = (node: Element) =>
+          titlesOf(node).filter((title) => /collision-avoidance|lane (keeping|following) assist|smart cruise control|blind-spot/i.test(title)).length >= 2
+        const container =
+          containers.find((node) => /smartsense/i.test(node.querySelector(sel.smartSenseHeading)?.textContent ?? '')) ??
+          containers.find(looksLikeSmartSense)
+        if (!container) return []
+        return [...container.querySelectorAll(sel.smartSenseSlide)].map((slide) => {
+          const description = slide.querySelector(sel.smartSenseDescription)?.cloneNode(true) as Element | undefined
+          description?.querySelectorAll(sel.trimSpecHidden).forEach((hidden) => hidden.remove())
+          return {
+            title: slide.querySelector(sel.smartSenseTitle)?.textContent ?? '',
+            description: description?.textContent ?? '',
+            image: slide.querySelector(sel.smartSenseImage)?.getAttribute('src') ?? '',
+          }
+        })
+      },
+      selectors,
+    )
+
+    // Specs table: only the rows under the "SmartSense" sub-heading (the next group is general "Safety").
+    const safetyTable = await page.$$eval(
+      selectors.safetyTableContent,
+      (groups, sel) => {
+        const group = groups.find((node) =>
+          [...node.querySelectorAll(sel.safetyTableSubTitle)].some((title) => /smartsense/i.test(title.textContent ?? '')),
+        )
+        if (!group) return []
+        const rows: Array<{ name: string; values: Array<{ column: string; value: string }> }> = []
+        let inSmartSense = false
+        for (const node of group.querySelectorAll(`${sel.safetyTableSubTitle}, ${sel.safetyTableRow}`)) {
+          if (node.matches(sel.safetyTableSubTitle)) {
+            inSmartSense = /smartsense/i.test(node.textContent ?? '')
+          } else if (inSmartSense) {
+            rows.push({
+              name: node.querySelector(sel.safetyTableFeature)?.textContent ?? '',
+              values: [...node.querySelectorAll(sel.safetyTableValue)].map((cell) => ({
+                column: cell.getAttribute('data-sa-col') ?? '',
+                value: cell.textContent ?? '',
+              })),
+            })
+          }
+        }
+        return rows
+      },
+      selectors,
+    )
+
+    const content: ModelPageContent = {
+      siteTrims,
+      heroImageUrl: pickLargestImage(heroImageCandidates),
+      smartSenseCards,
+      safetyTable: safetyTable.map((row) => ({
+        name: cleanText(row.name),
+        values: row.values.map((entry) => ({ column: entry.column.trim(), value: cleanText(entry.value) })),
+      })),
+    }
     const video = chooseVideo(heroVideo, pageVideos, slug)
 
     if (video?.asset && video.videoServerUrl) {
@@ -238,6 +304,8 @@ export const scrapeModelPage = async (session: ScraperSession, slug: string): Pr
       trims: siteTrims.length,
       heroVideo: content.heroVideoUrl ? (video === heroVideo ? 'hero' : 'feature clip') : 'none',
       heroImage: Boolean(content.heroImageUrl),
+      smartSenseCards: smartSenseCards.length,
+      safetyTableRows: content.safetyTable.length,
     })
     return content
   } finally {

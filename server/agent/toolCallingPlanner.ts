@@ -1,5 +1,5 @@
 import type { Vehicle } from '../../src/data/hyundaiData.ts'
-import { getCatalogVehicles } from '../catalogStore.js'
+import { getCatalogVehicle, getCatalogVehicles } from '../catalogStore.js'
 import type { AgentIntent, AgentTurnRequest, AgentTurnResponse, AgentUsage, ToolMemory, ToolName, UIAction, UIState } from '../../shared/agent.js'
 import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import { getConfig } from '../config.js'
@@ -17,13 +17,14 @@ import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSu
 import { initialUiState } from '../../src/lib/uiState.js'
 import {
   analyzeExactVehiclePrompt,
+  buildComparisonResponse,
   buildConstrainedVehicleResponse,
   buildVehicleDetailResponse,
   buildVehicleOverviewResponse,
   buildVehicleSpecResponse,
   isVehicleOverviewPrompt,
   resolveVehicleSpecQuestion,
-  resolveComparisonVehicleMatches,
+  resolveComparisonRequest,
 } from './deterministicPromptIntents.js'
 import { detectCategory, detectFuel, detectPriceMax, detectSafetyFeatureQuery, isSubjectivePrompt } from './catalog.js'
 
@@ -589,6 +590,26 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
   const componentCapabilities = getVisibleComponentCapabilities(uiState)
 
   const exactVehicleAnalysis = analyzeExactVehiclePrompt(prompt, request.input_source)
+
+  // Comparisons first, so "compare X and Y drivetrain" opens the comparison with that row highlighted.
+  const comparison = resolveComparisonRequest(prompt, uiState, getCatalogVehicle)
+  if (comparison && availableActions.includes('compare_vehicles')) {
+    const vehicleIds = comparison.vehicles.map((vehicle) => vehicle.id)
+    return buildDeterministicResponse({
+      prompt,
+      conversationId: normalizedRequest.conversation_id,
+      availableActions,
+      componentCapabilities,
+      uiState,
+      intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
+      uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
+      response: buildComparisonResponse(comparison),
+      highlightedSpecs: comparison.highlightedSpecs.length > 0 ? comparison.highlightedSpecs : undefined,
+      vehiclesForSuggestions: comparison.vehicles,
+      retrievalIds: vehicleIds,
+    })
+  }
+
   const specQuestion = resolveVehicleSpecQuestion(prompt, exactVehicleAnalysis.vehicleMatches)
 
   if (specQuestion && availableActions.includes('update_vehicle_filters')) {
@@ -610,23 +631,6 @@ export const executeToolCallingAgentTurn = async (request: AgentTurnRequest): Pr
       vehiclesForSuggestions: specQuestion.matchedVehicles,
       suggestionCategory: specQuestion.matchedVehicles[0]?.category,
       suggestionFilters: { ids: vehicleIds },
-      retrievalIds: vehicleIds,
-    })
-  }
-
-  const deterministicComparison = resolveComparisonVehicleMatches(prompt)
-  if (deterministicComparison && availableActions.includes('compare_vehicles')) {
-    const vehicleIds = deterministicComparison.map((vehicle) => vehicle.id)
-    return buildDeterministicResponse({
-      prompt,
-      conversationId: normalizedRequest.conversation_id,
-      availableActions,
-      componentCapabilities,
-      uiState,
-      intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
-      uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
-      response: `Opening a comparison for ${deterministicComparison[0]?.model} and ${deterministicComparison[1]?.model}.`,
-      vehiclesForSuggestions: deterministicComparison,
       retrievalIds: vehicleIds,
     })
   }

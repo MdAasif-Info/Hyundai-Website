@@ -81,6 +81,8 @@ export const toAppVehicle = (scraped: ScrapedVehicle): Vehicle => {
     heroVideoUrl: scraped.heroVideoUrl ?? curated?.heroVideoUrl,
     heroPosterUrl: scraped.heroPosterUrl ?? curated?.heroPosterUrl,
     heroImageUrl: scraped.heroImageUrl ?? curated?.heroImageUrl,
+    // The model page lists every SmartSense feature; the curated list is only a fallback.
+    safetyFeatures: scraped.safetyFeatures?.length ? scraped.safetyFeatures : curated?.safetyFeatures,
   }
 }
 

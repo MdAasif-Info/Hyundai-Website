@@ -15,14 +15,16 @@ import {
 import { buildOfferSuggestions, buildOfferUiAction, detectOfferQuery, summarizeOffers, uniqueVehicleIds } from './offers.js'
 import {
   analyzeExactVehiclePrompt,
+  buildComparisonResponse,
   buildConstrainedVehicleResponse,
   buildVehicleDetailResponse,
   buildVehicleOverviewResponse,
   buildVehicleSpecResponse,
   isVehicleOverviewPrompt,
   resolveVehicleSpecQuestion,
-  resolveComparisonVehicleMatches,
+  resolveComparisonRequest,
 } from './deterministicPromptIntents.js'
+import { getCatalogVehicle } from '../catalogStore.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
 import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
@@ -177,19 +179,20 @@ const planClearFilters = (context: PlanningContext) => {
 }
 
 const planComparison = (context: PlanningContext) => {
-  const vehicleMatches = resolveComparisonVehicleMatches(context.prompt)
-  if (!vehicleMatches) {
+  const comparison = resolveComparisonRequest(context.prompt, context.request.ui_state, getCatalogVehicle)
+  if (!comparison) {
     return null
   }
   if (!canUse(context.availableTools, 'compare_vehicles')) {
     return null
   }
 
-  const vehicleIds = mapVehiclesToIds(vehicleMatches.slice(0, 2))
+  const vehicleIds = mapVehiclesToIds(comparison.vehicles)
   return {
     intent: { type: 'compare_vehicles', vehicle_ids: vehicleIds },
     uiAction: { type: 'compare_vehicles', vehicle_ids: vehicleIds } as const,
-    responseText: `Opening a comparison for ${vehicleMatches[0]?.model} and ${vehicleMatches[1]?.model}.`,
+    responseText: buildComparisonResponse(comparison),
+    highlightedSpecs: comparison.highlightedSpecs.length > 0 ? comparison.highlightedSpecs : undefined,
   }
 }
 
@@ -498,8 +501,8 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
   const plannedAction =
     planClearFilters(context) ??
     (await planOffers(context)) ??
-    planVehicleSpecQuestion(context) ??
     planComparison(context) ??
+    planVehicleSpecQuestion(context) ??
     planSort(context) ??
     planVehicleOverview(context) ??
     planHighlight(context) ??

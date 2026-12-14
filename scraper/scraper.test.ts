@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { normalizeHeroSlides, parseBackgroundUrl, type RawHeroSlide } from './extractors/hero.ts'
 import { chooseVideo, mergeSiteTrims, parseScene7Jsonp, pickLargestImage, pickRenditionId, type SiteTrim } from './extractors/modelPage.ts'
 import { parseOffersPayload, readDueAtSigning, toIsoDate } from './extractors/offers.ts'
+import { buildSafetyLibrary, featuresFromSafetyTable, parseSmartSenseCards, type SafetyTableRow } from './extractors/smartSense.ts'
 import { selectCurrentModels, summarizeOptions, vehicleIdFor } from './extractors/vehicles.ts'
 import { canonicalJson, contentHash } from './hash.ts'
 import { planSync, type ExistingRow } from './plan.ts'
@@ -290,5 +291,79 @@ describe('model page helpers', () => {
     expect(
       pickLargestImage(['//s7d1.scene7.com/is/image/h/hero-360?wid=639&qlt=85', '//s7d1.scene7.com/is/image/h/hero-1920?wid=2560&qlt=85', 'data:image/gif']),
     ).toBe('https://s7d1.scene7.com/is/image/h/hero-1920?wid=2560&qlt=85')
+  })
+})
+
+describe('SmartSense safety features', () => {
+  const card = (title: string, description: string, image = '//s7d1.scene7.com/is/image/hyundai/FCA:16-9') => ({ title, description, image })
+  const tableRow = (name: string, values: Record<string, string>): SafetyTableRow => ({
+    name,
+    values: [{ column: '_NA_NA', value: '' }, ...Object.entries(values).map(([column, value]) => ({ column, value }))],
+  })
+
+  it('reads availability from the card wording and keeps trim-specific sentences', () => {
+    const features = parseSmartSenseCards(
+      [
+        card('Forward Collision-Avoidance Assist (FCA)\u2060', 'Standard. Using a front camera and/or radar sensor…'),
+        card('Lane Keeping Assist (LKA)', 'Standard on all trims. Helps you stay in the lane.'),
+        card('Surround View Monitor (SVM)', 'Standard on Limited. Shows a bird\u2019s-eye view.'),
+        card('Remote Smart Parking Assist (RSPA)', 'Available. Parks the car remotely.'),
+        card('Forward Collision-Avoidance Assist (FCA)', 'Standard. Duplicate slide from the carousel loop.'),
+        card('', ''),
+      ],
+      [],
+      'TUCSON',
+    )
+
+    expect(features.map((feature) => [feature.name, feature.availability, feature.description])).toEqual([
+      ['Forward Collision-Avoidance Assist (FCA)', 'standard_all_trims', 'Using a front camera and/or radar sensor…'],
+      ['Lane Keeping Assist (LKA)', 'standard_all_trims', 'Helps you stay in the lane.'],
+      ['Surround View Monitor (SVM)', 'standard_select_trims', 'Standard on Limited. Shows a bird\u2019s-eye view.'],
+      ['Remote Smart Parking Assist (RSPA)', 'optional', 'Parks the car remotely.'],
+    ])
+    expect(features[0].imageUrl).toBe('https://s7d1.scene7.com/is/image/hyundai/FCA:16-9')
+  })
+
+  it('uses the specs table, or the single trim, when a card has no availability wording', () => {
+    const table = [tableRow('High Beam Assist (HBA)', { 'KONA_A_SE': 'Not Available', 'KONA_B_Limited': 'Standard' })]
+    const cards = [card('High Beam Assist (HBA)', 'Automatically switches your high beams.')]
+
+    expect(parseSmartSenseCards(cards, table, 'KONA', 4)[0].availability).toBe('standard_select_trims')
+    expect(parseSmartSenseCards(cards, [], 'ELANTRA N', 1)[0].availability).toBe('standard_all_trims')
+  })
+
+  it('builds features from the specs table for the right model, borrowing copy and images', () => {
+    const library = buildSafetyLibrary([
+      parseSmartSenseCards(
+        [
+          card('Blind-Spot Collision Warning (BCW)', 'Standard on SEL. Monitors your blind spots.', '//img/BCW'),
+          card('Forward Collision-Avoidance Assist (FCA)', 'Standard. Brakes for you.', '//img/FCA'),
+        ],
+        [],
+        'TUCSON',
+      ),
+    ])
+    const table = [
+      tableRow('Blind-Spot Collision Warning (BCW)', {
+        'PALISADE_LA_SE': 'Standard',
+        'PALISADE_TA_Calligraphy': 'Not Available',
+        'PALISADE Hybrid_A_SEL': 'Not Available',
+      }),
+      tableRow('Forward Collision-Avoidance Assist with Car/Ped/Cyclist Detection (FCA-Ped)', {
+        'PALISADE_LA_SE': 'Standard',
+        'PALISADE_TA_Calligraphy': 'Standard',
+      }),
+      tableRow('Remote Smart Parking Assist (RSPA)', { 'PALISADE_LA_SE': 'Not Available', 'PALISADE_TA_Calligraphy': 'Not Available' }),
+    ]
+
+    const features = featuresFromSafetyTable(table, 'PALISADE', library)
+
+    expect(features.map((feature) => [feature.name.slice(0, 40), feature.availability, feature.description, feature.imageUrl])).toEqual([
+      ['Blind-Spot Collision Warning (BCW)', 'standard_select_trims', 'Standard on SE. Monitors your blind spots.', 'https://img/BCW'],
+      ['Forward Collision-Avoidance Assist with ', 'standard_all_trims', 'Brakes for you.', 'https://img/FCA'],
+    ])
+    expect(featuresFromSafetyTable(table, 'PALISADE Hybrid', library).map((feature) => feature.name)).not.toContain(
+      'Blind-Spot Collision Warning (BCW)',
+    )
   })
 })

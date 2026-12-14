@@ -53,6 +53,8 @@ export type Vehicle = {
     name: string
     description: string
     availability: 'standard_all_trims' | 'standard_select_trims' | 'optional'
+    /** Illustration from the model page's Hyundai SmartSense carousel. */
+    imageUrl?: string
   }>
   hybridAdvantages?: Array<{ title: string; description: string }>
   electricAdvantages?: Array<{ title: string; description: string }>

@@ -118,6 +118,19 @@ export const scraperConfig = {
     trimSwatch: '.tc4-swatch',
     trimSpec: '.tc4-list-item',
     trimSpecHidden: '.modal-temp-content, .tooltip-content, [role="dialog"], button, sup',
+    // "Hyundai SmartSense" carousel: a `.cc-container` whose `.cc-section` heading names it.
+    smartSenseContainer: '.cc-container',
+    smartSenseHeading: '.cc-section',
+    smartSenseSlide: '.cc-slide',
+    smartSenseTitle: '.cc-title',
+    smartSenseDescription: '.cc-desc',
+    smartSenseImage: '.cc-image img',
+    // "Safety/SmartSense" specs table (per-trim availability), used when a page has no carousel.
+    safetyTableContent: '.sa-item-content',
+    safetyTableSubTitle: '.sa-item-sub-title',
+    safetyTableRow: '.sa-item-row',
+    safetyTableFeature: '.sa-feature-title',
+    safetyTableValue: '.sa-feature-value',
   },
 
   /** ZIP codes used to sample regional offers. Comma separated in OFFERS_ZIPS. */

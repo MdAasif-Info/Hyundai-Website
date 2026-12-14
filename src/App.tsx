@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Compass, MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
@@ -113,6 +113,25 @@ const buildLastActions = (current: UIAction[], nextAction: UIAction | null) =>
 const normalizePathnameForUiState = (pathname: string) => (pathname === '/' ? HOME_ROUTE : pathname)
 
 const isAuthRoutePath = (pathname: string) => pathname === '/login' || pathname === '/signup'
+
+/** Shown by "Back to lineup" when the user reached a detail page from the landing hero. */
+const ALL_VEHICLES_PAGE = '/us/en/vehicles'
+
+/** The grid the user left for a vehicle detail page (filters, sort), or the full lineup. */
+const buildLineupUiState = (lastBrowseUiState: UIState | null, currentUiState: UIState): UIState => {
+  const base = lastBrowseUiState ?? currentUiState
+  const cameFromLanding = base.current_page === HOME_ROUTE && !hasActiveFilters(base.active_filters)
+  return {
+    ...currentUiState,
+    current_page: cameFromLanding || base.current_page.startsWith('/vehicles/') ? ALL_VEHICLES_PAGE : base.current_page,
+    current_component: 'VehicleGrid',
+    active_filters: base.current_page.startsWith('/vehicles/') ? {} : base.active_filters,
+    sort_option: base.sort_option,
+    selected_vehicle: null,
+    highlighted_vehicle_id: base.highlighted_vehicle_id,
+    open_modal: null,
+  }
+}
 
 const buildRouteUiState = (pathname: string, currentUiState: UIState) => {
   const normalizedPathname = normalizePathnameForUiState(pathname)
@@ -493,6 +512,8 @@ function App() {
   const pinnedSuggestionsRef = useRef<{ key: string; suggestions: string[] } | null>(null)
   const [comparisonMessage, setComparisonMessage] = useState<string | null>(null)
   const [activeSpecView, setActiveSpecView] = useState<ActiveSpecView | null>(null)
+  // Rows to highlight in the comparison view, tied to the vehicles they were asked about.
+  const [comparisonFocus, setComparisonFocus] = useState<ActiveSpecView | null>(null)
   const [lastActions, setLastActions] = useState<UIAction[]>([])
   const [input, setInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -521,6 +542,17 @@ function App() {
   const suppressWelcomePopupRef = useRef(Boolean(initialPendingResume) || readSuppressBootstrapHistory())
   const manualSyncTimeoutRef = useRef<number | null>(null)
   const pendingSyncRequestRef = useRef<SyncStateRequest | null>(null)
+  // Last lineup/grid state, restored by "Back to lineup" on a vehicle detail page.
+  const lastBrowseUiStateRef = useRef<UIState | null>(null)
+  // Set when the UI state was restored locally, so a late bootstrap response does not overwrite it.
+  const preserveLocalUiStateRef = useRef(false)
+  const lineupRestoredForKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!uiState.current_page.startsWith('/vehicles/')) {
+      lastBrowseUiStateRef.current = uiState
+    }
+  }, [uiState])
 
   useEffect(() => {
     void loadVehicleCatalog()
@@ -533,11 +565,19 @@ function App() {
   const showVehicleView = !isHomeView || uiState.open_modal === 'comparison'
   const visibleVehicles = deriveVisibleVehicles(vehicles, uiState)
   const comparisonVehicles = vehicles.filter((vehicle) => uiState.comparison_vehicle_ids.includes(vehicle.id))
+  const comparisonHighlightedSpecs =
+    comparisonFocus &&
+    comparisonFocus.vehicleIds.length === uiState.comparison_vehicle_ids.length &&
+    comparisonFocus.vehicleIds.every((vehicleId) => uiState.comparison_vehicle_ids.includes(vehicleId))
+      ? comparisonFocus.highlightedSpecs
+      : []
   const specTableVehicles = activeSpecView ? findVehiclesByIds(activeSpecView.vehicleIds).slice(0, 3) : []
   const comparisonReady = canOpenComparison(uiState.comparison_vehicle_ids)
   const activeCategory = uiState.active_filters.body_style
   const isFutureVehiclesView = activeCategory === 'Future Vehicles'
-  const vehicleViewTitle = activeCategory ?? (showVehicleView ? 'Filtered vehicles' : 'Featured vehicles')
+  const vehicleViewTitle =
+    activeCategory ??
+    (showVehicleView ? (hasActiveFilters(uiState.active_filters) ? 'Filtered vehicles' : 'All vehicles') : 'Featured vehicles')
   const isDetailRoute = location.pathname.startsWith('/vehicles/')
 
   const queueManualSync = (payload: SyncStateRequest) => {
@@ -695,6 +735,7 @@ function App() {
     }
 
     setActiveSpecView(null)
+    setComparisonFocus(null)
     setComparisonMessage(null)
     pendingScrollTargetRef.current = 'comparison'
 
@@ -714,6 +755,7 @@ function App() {
 
   const handleCloseComparison = () => {
     setActiveSpecView(null)
+    setComparisonFocus(null)
     setComparisonMessage(null)
     const nextUiState = {
       ...uiStateRef.current,
@@ -736,6 +778,7 @@ function App() {
       visibleVehicles={visibleVehicles}
       selectedComparisonVehicleIds={uiState.comparison_vehicle_ids}
       comparisonVehicles={comparisonVehicles}
+      comparisonHighlightedSpecs={comparisonHighlightedSpecs}
       comparisonMessage={comparisonMessage}
       highlightedVehicleId={uiState.highlighted_vehicle_id}
       specTableVehicles={specTableVehicles}
@@ -770,15 +813,23 @@ function App() {
 
     awaitingBootstrapResumeRef.current = false
 
-    const nextUiState = suppressConversationState || bootstrapResume
-      ? buildInitialUiStateFromPathname(location.pathname)
-      : reconcileBootstrapUiState(location.pathname, bootstrap.conversation.ui_state)
-    const nextLastActions = suppressConversationState || bootstrapResume ? [] : bootstrap.conversation.last_actions
+    // "Back to lineup" already restored the grid locally; keep it instead of the server's older copy.
+    const keepLocalUiState = preserveLocalUiStateRef.current && !suppressConversationState && !bootstrapResume
+    preserveLocalUiStateRef.current = false
+
+    const nextUiState = keepLocalUiState
+      ? uiStateRef.current
+      : suppressConversationState || bootstrapResume
+        ? buildInitialUiStateFromPathname(location.pathname)
+        : reconcileBootstrapUiState(location.pathname, bootstrap.conversation.ui_state)
+    const nextLastActions = keepLocalUiState
+      ? lastActionsRef.current
+      : suppressConversationState || bootstrapResume ? [] : bootstrap.conversation.last_actions
 
     conversationIdRef.current = bootstrap.conversation.conversation_id
     uiStateRef.current = nextUiState
     lastActionsRef.current = nextLastActions
-    persistedConversationPageRef.current = suppressConversationState || bootstrapResume
+    persistedConversationPageRef.current = keepLocalUiState || suppressConversationState || bootstrapResume
       ? nextUiState.current_page
       : bootstrap.conversation.ui_state.current_page
 
@@ -948,6 +999,32 @@ function App() {
     setIsVehiclesMenuOpen(false)
   }, [location.pathname])
 
+  // "Back to lineup" restores the grid the user left, before the browser paints (no landing-page flash).
+  useLayoutEffect(() => {
+    const normalizedPathname = normalizePathnameForUiState(location.pathname)
+    const restoreLineup = (location.state as { restoreLineup?: boolean } | null)?.restoreLineup === true
+    if (
+      bootstrapStatus !== 'ready' ||
+      !restoreLineup ||
+      normalizedPathname.startsWith('/vehicles/') ||
+      !uiStateRef.current.current_page.startsWith('/vehicles/')
+    ) {
+      return
+    }
+
+    const uiAction = { type: 'navigate', url: normalizedPathname } as const
+    lineupRestoredForKeyRef.current = location.key
+    // Keep this local state if the bootstrap request (re-run on route change) returns later.
+    preserveLocalUiStateRef.current = true
+    pendingScrollTargetRef.current = 'vehicles'
+    commitLocalUiState({
+      nextUiState: buildLineupUiState(lastBrowseUiStateRef.current, uiStateRef.current),
+      nextLastActions: buildLastActions(lastActionsRef.current, uiAction),
+      syncAction: uiAction,
+      syncMode: 'immediate',
+    })
+  }, [bootstrapStatus, location.pathname])
+
   useEffect(() => {
     if (bootstrapStatus !== 'ready') {
       return
@@ -955,6 +1032,11 @@ function App() {
 
     const normalizedPathname = normalizePathnameForUiState(location.pathname)
     if (isAuthRoutePath(location.pathname)) {
+      return
+    }
+
+    // Already handled by the "Back to lineup" layout effect above.
+    if (lineupRestoredForKeyRef.current === location.key) {
       return
     }
 
@@ -1214,14 +1296,23 @@ function App() {
       if (response.guide?.step) {
         setGuide(response.guide)
       }
-      setActiveSpecView(
-        response.highlighted_specs && response.highlighted_specs.length > 0 && (response.intent.vehicle_ids?.length ?? 0) > 0
-          ? {
-              vehicleIds: response.intent.vehicle_ids?.slice(0, 3) ?? [],
-              highlightedSpecs: response.highlighted_specs,
-            }
-          : null,
-      )
+      const highlightedSpecs = response.highlighted_specs ?? []
+      if (nextAction?.type === 'compare_vehicles') {
+        // Comparison answers highlight rows inside the comparison view, not a separate spec table.
+        setActiveSpecView(null)
+        setComparisonFocus(
+          highlightedSpecs.length > 0 ? { vehicleIds: nextAction.vehicle_ids, highlightedSpecs } : null,
+        )
+      } else {
+        setActiveSpecView(
+          highlightedSpecs.length > 0 && (response.intent.vehicle_ids?.length ?? 0) > 0
+            ? {
+                vehicleIds: response.intent.vehicle_ids?.slice(0, 3) ?? [],
+                highlightedSpecs,
+              }
+            : null,
+        )
+      }
       responseUsage = response.usage
       setFollowUpSuggestions(
         response.guide?.step
