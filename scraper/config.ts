@@ -55,13 +55,20 @@ export const scraperConfig = {
     /** Regional lease / APR / cash offers + special programs. Offers vary by ZIP. */
     offersByZip: (zip: string) =>
       `${BASE_URL}/var/hyundai/services/incentiveAws.featuredOfferByZip.service?brand=hyundai&zip=${encodeURIComponent(zip)}`,
+    /** Scene7 adaptive video set -> list of progressive MP4 renditions (JSONP). */
+    videoSet: (serverUrl: string, asset: string) => `${serverUrl}${asset}?req=set,json`,
   },
+
+  /** Tallest hero video rendition to use. 1080p is ~10 MB per 15 s; 720p is about half. */
+  heroVideoMaxHeight: readNumber(process.env.SCRAPER_HERO_VIDEO_MAX_HEIGHT, 1080),
 
   /** HTML pages: used for DOM fallback, upcoming launches and failure screenshots. */
   pages: {
     home: `${BASE_URL}/us/en`,
     vehicles: `${BASE_URL}/us/en/vehicles`,
     offers: `${BASE_URL}/us/en/offers`,
+    /** Model page ("VLP"): hero video + trim walkthrough cards. */
+    model: (slug: string) => `${BASE_URL}/us/en/vehicles/${slug}`,
   },
 
   /** Viewports used to read the homepage hero, which serves a different image crop per screen size. */
@@ -97,6 +104,20 @@ export const scraperConfig = {
     heroOfferDetails: '.hcs-v3-content-offer-details',
     heroButton: '.hcs-v3-content-buttons a',
     heroLegal: '.hcs-v3-legal-copy',
+    // Model page hero (`.hero-carousel`). Some heroes are a Scene7 video player; most are a
+    // responsive <picture>. `data-asset` + `data-videoserverurl` locate a video.
+    modelHeroVideo: '.hero-carousel [data-asset][data-videoserverurl], [id^="hero-cinemagraph"][data-asset][data-videoserverurl]',
+    modelHeroImage: '.hero-carousel .m-hero-enhanced-image source, .hero-carousel .m-hero-enhanced-image img',
+    // Any other video on the model page (feature clips), used when the hero is a still image.
+    modelPageVideo: '[data-asset][data-videoserverurl]',
+    // Model page "Trim walkthrough" cards.
+    trimSlide: '.tc4-slide',
+    trimName: '.tc4-item-name',
+    trimDescription: '.tc4-item-name-desc',
+    trimPrice: '.tc4-price-number',
+    trimSwatch: '.tc4-swatch',
+    trimSpec: '.tc4-list-item',
+    trimSpecHidden: '.modal-temp-content, .tooltip-content, [role="dialog"], button, sup',
   },
 
   /** ZIP codes used to sample regional offers. Comma separated in OFFERS_ZIPS. */

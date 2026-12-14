@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import type { Vehicle } from '../data/hyundaiData'
+import { getVehicleHeroMediaKind } from '../lib/vehicleHeroMedia'
 import { HeroVideo } from './HeroVideo'
 
 type VehicleHeroMediaProps = {
@@ -7,10 +8,26 @@ type VehicleHeroMediaProps = {
 }
 
 function VehicleHeroMediaComponent({ vehicle }: VehicleHeroMediaProps) {
-  if (vehicle.heroVideoUrl && (vehicle.heroPosterUrl ?? vehicle.sourceImageUrl)) {
+  const kind = getVehicleHeroMediaKind(vehicle)
+  const alt = `${vehicle.year} ${vehicle.model}`
+
+  if (kind === 'video' && vehicle.heroVideoUrl) {
     return (
       <div className="vehicle-hero-media vehicle-hero-media--video">
-        <HeroVideo videoUrl={vehicle.heroVideoUrl} posterUrl={vehicle.heroPosterUrl ?? vehicle.sourceImageUrl!} />
+        <HeroVideo
+          key={vehicle.heroVideoUrl}
+          videoUrl={vehicle.heroVideoUrl}
+          posterUrl={vehicle.heroPosterUrl ?? vehicle.heroImageUrl ?? vehicle.sourceImageUrl}
+          showToggle
+        />
+      </div>
+    )
+  }
+
+  if (kind === 'photo' && vehicle.heroImageUrl) {
+    return (
+      <div className="vehicle-hero-media vehicle-hero-media--photo">
+        <img className="vehicle-hero-photo" src={vehicle.heroImageUrl} alt={alt} decoding="async" />
       </div>
     )
   }
@@ -18,12 +35,7 @@ function VehicleHeroMediaComponent({ vehicle }: VehicleHeroMediaProps) {
   return (
     <div className="vehicle-hero-media vehicle-hero-media--image">
       {vehicle.sourceImageUrl ? (
-        <img
-          className="vehicle-hero-image"
-          src={vehicle.sourceImageUrl}
-          alt={`${vehicle.year} ${vehicle.model}`}
-          decoding="async"
-        />
+        <img className="vehicle-hero-image" src={vehicle.sourceImageUrl} alt={alt} decoding="async" />
       ) : (
         <div className="vehicle-silhouette vehicle-silhouette--hero" />
       )}

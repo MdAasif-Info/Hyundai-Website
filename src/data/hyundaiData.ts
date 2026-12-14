@@ -44,6 +44,8 @@ export type Vehicle = {
   blindSpotCollisionWarning?: boolean
   heroVideoUrl?: string
   heroPosterUrl?: string
+  /** Full-bleed lifestyle photo from the model page hero (used when there is no video). */
+  heroImageUrl?: string
   awards?: Array<{ title: string; description: string }>
   faqs?: Array<{ question: string; answer: string }>
   safetyFeatures?: Array<{
@@ -54,10 +56,23 @@ export type Vehicle = {
   }>
   hybridAdvantages?: Array<{ title: string; description: string }>
   electricAdvantages?: Array<{ title: string; description: string }>
-  trims?: Array<{ name: string; msrp: number; keySpecs: string[] }>
+  trims?: VehicleTrim[]
   sourceImageUrl?: string
   /** Current offers, only present when the catalog is served from the database. */
   offers?: VehicleOffer[]
+}
+
+export type TrimFuelType = 'Gas' | 'Hybrid' | 'Plug-in Hybrid' | 'Electric'
+
+export type VehicleTrim = {
+  name: string
+  msrp: number
+  keySpecs: string[]
+  /** One-line trim summary from the model page, e.g. "The base trim with the most affordable price." */
+  description?: string
+  fuelType?: TrimFuelType
+  /** Exterior paint colors offered on this trim (CSS colors). */
+  swatches?: string[]
 }
 
 export type VehicleOffer = {

@@ -1,17 +1,23 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { vehicles } from '../data/hyundaiData'
+import { vehicles, type Vehicle } from '../data/hyundaiData'
 import { VehicleDetailPage } from './VehicleDetailPage'
 
-const renderVehicleDetailPage = (vehicleId: string) =>
-  renderToStaticMarkup(
-    <MemoryRouter initialEntries={[`/vehicles/${vehicleId}`]}>
-      <Routes>
-        <Route path="/vehicles/:id" element={<VehicleDetailPage vehicles={vehicles} />} />
-      </Routes>
-    </MemoryRouter>,
-  )
+const detailRoute = (vehicleId: string, catalog: Vehicle[] = vehicles) => (
+  <MemoryRouter initialEntries={[`/vehicles/${vehicleId}`]}>
+    <Routes>
+      <Route path="/vehicles/:id" element={<VehicleDetailPage vehicles={catalog} />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+const renderVehicleDetailPage = (vehicleId: string, catalog: Vehicle[] = vehicles) =>
+  renderToStaticMarkup(detailRoute(vehicleId, catalog))
+
+afterEach(cleanup)
 
 describe('VehicleDetailPage variants', () => {
   it('groups all Tucson variants by their shared baseModelId on the detail page', () => {
@@ -108,5 +114,49 @@ describe('VehicleDetailPage variants', () => {
     expect(markup).toContain('vehicle-hero-media--image')
     expect(markup).not.toContain('vehicle-hero-media--video')
     expect(markup).not.toContain('<video')
+  })
+
+  it('filters the trim walkthrough by fuel type for mixed-powertrain families', () => {
+    const { container } = render(detailRoute('tucson-2026'))
+    const fuelBadges = () => [...container.querySelectorAll('.trim-showcase-card__fuel span')].map((node) => node.textContent)
+
+    expect(screen.getByText('12 TUCSON trims')).toBeTruthy()
+    expect(new Set(fuelBadges())).toEqual(new Set(['Gas', 'Hybrid', 'Plug-in Hybrid']))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hybrid' }))
+
+    expect(screen.getByRole('button', { name: 'Hybrid' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText(/^\d+ TUCSON Hybrid trims$/)).toBeTruthy()
+    expect(fuelBadges().length).toBeGreaterThan(0)
+    expect(new Set(fuelBadges())).toEqual(new Set(['Hybrid']))
+  })
+
+  it('shows scraped trim copy, swatches and the hero video, without fuel tabs for an all-electric family', () => {
+    const catalog = vehicles.map((vehicle) =>
+      vehicle.id === 'ioniq-5-2026'
+        ? {
+            ...vehicle,
+            heroVideoUrl: 'https://s7d1.scene7.com/is/content/hyundai/ioniq-5-hero-0x1080-5000k',
+            heroPosterUrl: 'https://s7d1.scene7.com/is/image/hyundai/ioniq-5-hero',
+            trims: [
+              {
+                name: 'SE',
+                msrp: 37850,
+                keySpecs: ['RWD: 168 kW (225 hp)', 'Ultra-fast charging capability'],
+                description: 'The standard trim with lots of great features.',
+                fuelType: 'Electric' as const,
+                swatches: ['rgb(17, 20, 21)'],
+              },
+            ],
+          }
+        : vehicle,
+    )
+    const markup = renderVehicleDetailPage('ioniq-5-2026', catalog)
+
+    expect(markup).toContain('vehicle-hero-media--video')
+    expect(markup).toContain('The standard trim with lots of great features.')
+    expect(markup).toContain('RWD: 168 kW (225 hp)')
+    expect(markup).toContain('background-color:rgb(17, 20, 21)')
+    expect(markup).not.toContain('Filter trims by fuel type')
   })
 })

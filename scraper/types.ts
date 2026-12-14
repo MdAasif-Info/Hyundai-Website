@@ -1,12 +1,8 @@
-import type { Vehicle } from '../src/data/hyundaiData.ts'
+import type { Vehicle, VehicleTrim } from '../src/data/hyundaiData.ts'
 
 export type FuelType = 'gas' | 'hybrid' | 'plug-in hybrid' | 'electric'
 
-export type ScrapedTrim = {
-  name: string
-  msrp: number
-  keySpecs: string[]
-}
+export type ScrapedTrim = VehicleTrim
 
 /** A vehicle as read from the site, before it is merged with curated app content. */
 export type ScrapedVehicle = {
@@ -30,6 +26,11 @@ export type ScrapedVehicle = {
   seating?: number
   drivetrain?: string
   wheelSize?: string
+  /** Progressive MP4 of the model page's hero video (Scene7). */
+  heroVideoUrl?: string
+  heroPosterUrl?: string
+  /** Full-bleed lifestyle photo from the model page hero. */
+  heroImageUrl?: string
   /** 'api' or 'dom': recorded for observability. */
   source: 'api' | 'dom'
 }

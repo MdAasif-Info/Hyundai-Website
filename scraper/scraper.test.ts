@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeHeroSlides, parseBackgroundUrl, type RawHeroSlide } from './extractors/hero.ts'
+import { chooseVideo, mergeSiteTrims, parseScene7Jsonp, pickLargestImage, pickRenditionId, type SiteTrim } from './extractors/modelPage.ts'
 import { parseOffersPayload, readDueAtSigning, toIsoDate } from './extractors/offers.ts'
 import { selectCurrentModels, summarizeOptions, vehicleIdFor } from './extractors/vehicles.ts'
 import { canonicalJson, contentHash } from './hash.ts'
@@ -245,5 +246,49 @@ describe('normalizeHeroSlides', () => {
   it('parses background-image values', () => {
     expect(parseBackgroundUrl("url('//a.example/x.jpg?w=1')")).toBe('https://a.example/x.jpg?w=1')
     expect(parseBackgroundUrl('none')).toBe('')
+  })
+})
+
+describe('model page helpers', () => {
+  const siteTrim = (overrides: Partial<SiteTrim>): SiteTrim => ({
+    name: 'SE', fuelType: 'Gas', description: '', price: '', swatches: [], keySpecs: [], ...overrides,
+  })
+
+  it('enriches API trims with same-fuel site cards only, keeping API price', () => {
+    const merged = mergeSiteTrims(
+      [{ name: 'SE', msrp: 29700, keySpecs: ['api spec'] }, { name: 'XRT', msrp: 35000, keySpecs: ['api'] }],
+      [
+        siteTrim({ name: 'SE', fuelType: 'Hybrid', description: 'hybrid card', keySpecs: ['hybrid spec'] }),
+        siteTrim({ name: 'SE', description: 'The base trim.', keySpecs: ['187-hp engine'], swatches: ['rgb(0, 0, 0)'] }),
+      ],
+      'gas',
+    )
+    expect(merged[0]).toEqual({
+      name: 'SE', msrp: 29700, fuelType: 'Gas', description: 'The base trim.', keySpecs: ['187-hp engine'], swatches: ['rgb(0, 0, 0)'],
+    })
+    expect(merged[1]).toEqual({ name: 'XRT', msrp: 35000, keySpecs: ['api'], fuelType: 'Gas' })
+  })
+
+  it('resolves a Scene7 adaptive set to the tallest rendition within the limit', () => {
+    const set = parseScene7Jsonp(
+      '/*jsonp*/s7jsonResponse({"set":{"item":[{"v":{"id":"a-0x720-2500k","dy":"720","suffix":"mp4"}},{"v":{"id":"a-0x1080-5000k","dy":"1080","suffix":"mp4"}},{"v":{"id":"a-0x360","dy":"360","suffix":"mp4"}}]}},"");',
+    )
+    expect(pickRenditionId(set, 1080)).toBe('a-0x1080-5000k')
+    expect(pickRenditionId(set, 800)).toBe('a-0x720-2500k')
+    expect(pickRenditionId(parseScene7Jsonp('not json'), 1080)).toBeUndefined()
+  })
+
+  it('prefers the hero video, then a model clip that is not a SmartSense demo', () => {
+    const clips = [{ asset: 'hyundai/SmartSense_HighBeamAssist-AVS' }, { asset: 'hyundai/2026-palisade-smartsense-AVS' }, { asset: 'hyundai/2026-palisade-cargo-AVS' }]
+    expect(chooseVideo({ asset: 'hyundai/hero-AVS' }, clips, 'palisade')?.asset).toBe('hyundai/hero-AVS')
+    expect(chooseVideo(null, clips, 'palisade-hybrid')?.asset).toBe('hyundai/2026-palisade-cargo-AVS')
+    expect(chooseVideo(null, [{ asset: 'hyundai/2024-ioniq-n-film-AVS' }], 'ioniq-5-n')?.asset).toBe('hyundai/2024-ioniq-n-film-AVS')
+    expect(chooseVideo(null, clips.slice(0, 2), 'venue')).toBeNull()
+  })
+
+  it('picks the widest responsive hero image', () => {
+    expect(
+      pickLargestImage(['//s7d1.scene7.com/is/image/h/hero-360?wid=639&qlt=85', '//s7d1.scene7.com/is/image/h/hero-1920?wid=2560&qlt=85', 'data:image/gif']),
+    ).toBe('https://s7d1.scene7.com/is/image/h/hero-1920?wid=2560&qlt=85')
   })
 })

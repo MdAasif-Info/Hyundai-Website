@@ -26,6 +26,8 @@ export type ScraperSession = {
   context: BrowserContext
   /** GET a JSON endpoint through the browser context (shares the site's cookies). */
   fetchJson: <T>(url: string) => Promise<T>
+  /** GET any text resource (e.g. Scene7 JSONP) with the same politeness and retries. */
+  fetchText: (url: string) => Promise<string>
   /** Open a page with polite delay + retries. Caller must close the page. */
   openPage: (url: string, waitForSelector?: string, viewport?: { width: number; height: number }) => Promise<Page>
   close: () => Promise<void>
@@ -90,21 +92,28 @@ export const launchSession = async (): Promise<ScraperSession> => {
       }
     }, retryOptions(url))
 
+  /** One GET attempt; callers wrap it in withRetry. */
+  const getTextOnce = async (url: string): Promise<string> => {
+    await politeDelay()
+    const response = await context.request.get(url, {
+      timeout: scraperConfig.timeouts.apiMs,
+      headers: { Accept: 'application/json, text/plain, */*', Referer: scraperConfig.warmupUrl },
+    })
+    if (response.status() === 429) {
+      const retryAfter = Number(response.headers()['retry-after'])
+      throw new RetryableError(`HTTP 429 for ${url}`, Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined)
+    }
+    if (!response.ok()) {
+      throw new HttpError(url, response.status())
+    }
+    return response.text()
+  }
+
+  const fetchText = async (url: string): Promise<string> => withRetry(() => getTextOnce(url), retryOptions(url))
+
   const fetchJson = async <T>(url: string): Promise<T> =>
     withRetry(async () => {
-      await politeDelay()
-      const response = await context.request.get(url, {
-        timeout: scraperConfig.timeouts.apiMs,
-        headers: { Accept: 'application/json, text/plain, */*', Referer: scraperConfig.warmupUrl },
-      })
-      if (response.status() === 429) {
-        const retryAfter = Number(response.headers()['retry-after'])
-        throw new RetryableError(`HTTP 429 for ${url}`, Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined)
-      }
-      if (!response.ok()) {
-        throw new HttpError(url, response.status())
-      }
-      const text = await response.text()
+      const text = await getTextOnce(url)
       try {
         return JSON.parse(text) as T
       } catch {
@@ -125,6 +134,7 @@ export const launchSession = async (): Promise<ScraperSession> => {
     browser,
     context,
     fetchJson,
+    fetchText,
     openPage,
     close: async () => {
       await context.close().catch(() => undefined)

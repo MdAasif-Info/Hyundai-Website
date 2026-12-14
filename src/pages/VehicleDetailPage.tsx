@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { getVehicleHeroMediaKind } from '../lib/vehicleHeroMedia'
 import { VehicleHeroMedia } from '../components/VehicleHeroMedia'
 import type { Vehicle } from '../data/hyundaiData'
+import { scrollToSection, trackSpotlight, useRevealOnScroll, useScrollCssVars, useScrollSpy } from '../lib/scrollMotion'
 import { describeOffer, formatOfferDate, offerTypeLabels, sortOffers } from '../../shared/offers'
 
 type VehicleDetailPageProps = {
@@ -20,9 +22,14 @@ type FamilyTrim = {
   name: string
   msrp: number
   keySpecs: string[]
+  /** Trim summary from hyundaiusa.com, when the scraper found one. */
+  description?: string
+  fuelLabel: string
+  swatches?: string[]
   vehicleId: string
   vehicleModel: string
   vehicleColor: string
+  vehicleHref: string
   powertrain: string
   blurb: string
 }
@@ -107,10 +114,11 @@ const inferSpecIcon = (value: string): IconName => {
   return 'default'
 }
 
-const buildFamilyTrimDescription = (trim: FamilyTrim) => trim.keySpecs[0] ?? trim.blurb
+const buildFamilyTrimDescription = (trim: FamilyTrim) => trim.description ?? trim.keySpecs[0] ?? trim.blurb
 
+/** With a site description, every spec is a highlight; otherwise the first spec is the description. */
 const buildFamilyTrimHighlights = (trim: FamilyTrim) =>
-  (trim.keySpecs.length > 1 ? trim.keySpecs.slice(1) : trim.keySpecs).slice(0, 5)
+  (trim.description || trim.keySpecs.length <= 1 ? trim.keySpecs : trim.keySpecs.slice(1)).slice(0, 6)
 
 const buildTrimSwatches = (color: string) => {
   const normalized = color.toLowerCase()
@@ -371,11 +379,14 @@ function ElectricAdvantageIcon({ title }: { title: string }) {
   )
 }
 
+/** EVs keep their range in the `mpg` field ("RWD: Estimated 335-mile All-Electric Range"). */
+const efficiencyLabel = (value: string) => (/range|mile/i.test(value) ? 'Range' : 'MPG')
+
 const buildHeroStats = (vehicle: Vehicle): DetailItem[] => {
   const stats: DetailItem[] = []
 
   if (vehicle.mpg) {
-    stats.push({ label: 'MPG', value: vehicle.mpg })
+    stats.push({ label: efficiencyLabel(vehicle.mpg), value: vehicle.mpg })
   }
   if (vehicle.horsepower) {
     stats.push({ label: 'Horsepower', value: `${vehicle.horsepower} hp` })
@@ -399,7 +410,7 @@ const buildHeroStats = (vehicle: Vehicle): DetailItem[] => {
 const buildKeySpecs = (vehicle: Vehicle): DetailItem[] => {
   const specs: Array<DetailItem | null> = [
     { label: 'Powertrain', value: vehicle.powertrain },
-    vehicle.mpg ? { label: 'MPG', value: vehicle.mpg } : null,
+    vehicle.mpg ? { label: efficiencyLabel(vehicle.mpg), value: vehicle.mpg } : null,
     vehicle.seating ? { label: 'Seating', value: `${vehicle.seating}` } : null,
     vehicle.cargoVolume ? { label: 'Cargo volume', value: vehicle.cargoVolume } : null,
     vehicle.drivetrain ? { label: 'Drivetrain', value: vehicle.drivetrain } : null,
@@ -408,15 +419,88 @@ const buildKeySpecs = (vehicle: Vehicle): DetailItem[] => {
   return specs.filter((spec): spec is DetailItem => Boolean(spec))
 }
 
+type SectionLink = { id: string; label: string }
+
+const TRIM_FUEL_ORDER = ['Gas', 'Hybrid', 'Plug-in Hybrid', 'Electric']
+
+/** Card index as a CSS variable, used to stagger the entrance animation. */
+const staggerStyle = (index: number) => ({ '--i': index }) as CSSProperties
+
+/** Keyed by vehicle id so moving to another vehicle starts with fresh page state. */
 export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
   const { id } = useParams<{ id: string }>()
+  return <VehicleDetailView key={id} vehicles={vehicles} />
+}
+
+function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
+  const { id } = useParams<{ id: string }>()
   const location = useLocation()
+  const pageRef = useRef<HTMLElement | null>(null)
   const offersSectionRef = useRef<HTMLElement | null>(null)
+  const trimTrackRef = useRef<HTMLDivElement | null>(null)
+  const navLinksRef = useRef<HTMLDivElement | null>(null)
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null)
   const [activeSafetyPage, setActiveSafetyPage] = useState(0)
-  const [activeTrimPage, setActiveTrimPage] = useState(0)
+  const [trimFuelFilter, setTrimFuelFilter] = useState('All')
+  // count 0 = not measured yet (first render / server render).
+  const [trimPage, setTrimPage] = useState({ index: 0, count: 0 })
   const vehicle = vehicles.find((entry) => entry.id === id) ?? null
   const hasOffers = Boolean(vehicle?.offers?.length)
+
+  const baseModel = vehicle?.baseModelId ?? ''
+  const variants = vehicle
+    ? vehicles.filter((entry) => entry.baseModelId === baseModel).sort((left, right) => left.msrp - right.msrp)
+    : []
+  const familyTrims = variants
+    .flatMap<FamilyTrim>((variant) =>
+      (variant.trims ?? []).map((trim) => ({
+        key: `${variant.id}-${trim.name}-${trim.msrp}`,
+        name: trim.name,
+        msrp: trim.msrp,
+        keySpecs: trim.keySpecs,
+        description: trim.description,
+        fuelLabel: trim.fuelType ?? getPowertrainLabel(variant.powertrain),
+        swatches: trim.swatches,
+        vehicleId: variant.id,
+        vehicleModel: variant.model,
+        vehicleColor: variant.color,
+        vehicleHref: variant.href,
+        powertrain: variant.powertrain,
+        blurb: variant.blurb,
+      })),
+    )
+    .sort((left, right) => left.msrp - right.msrp || left.name.localeCompare(right.name))
+  const trimFuelOptions = TRIM_FUEL_ORDER.filter((fuel) => familyTrims.some((trim) => trim.fuelLabel === fuel))
+  const activeTrimFuel = trimFuelOptions.includes(trimFuelFilter) ? trimFuelFilter : 'All'
+  const visibleFamilyTrims =
+    activeTrimFuel === 'All' ? familyTrims : familyTrims.filter((trim) => trim.fuelLabel === activeTrimFuel)
+  const keySpecs = vehicle ? buildKeySpecs(vehicle) : []
+
+  const sectionLinks: SectionLink[] = vehicle
+    ? [
+        hasOffers ? { id: 'offers', label: 'Offers' } : null,
+        keySpecs.length > 0 ? { id: 'detail-overview', label: 'Overview' } : null,
+        variants.length > 1 ? { id: 'detail-family', label: 'Family' } : null,
+        vehicle.hybridAdvantages?.length ? { id: 'detail-hybrid', label: 'Why hybrid' } : null,
+        vehicle.electricAdvantages?.length ? { id: 'detail-electric', label: 'Why electric' } : null,
+        familyTrims.length > 0 ? { id: 'trims', label: 'Trims' } : null,
+        vehicle.safetyFeatures?.length ? { id: 'detail-safety', label: 'Safety' } : null,
+        vehicle.awards?.length ? { id: 'detail-awards', label: 'Awards' } : null,
+        vehicle.faqs?.length ? { id: 'detail-faq', label: 'FAQ' } : null,
+      ].filter((link): link is SectionLink => Boolean(link))
+    : []
+  const activeSectionId = useScrollSpy(sectionLinks.map((link) => link.id))
+  useRevealOnScroll(pageRef, `${id}|${activeTrimFuel}|${activeSafetyPage}`)
+  useScrollCssVars(pageRef)
+
+  // On narrow screens the nav links scroll sideways; keep the active one in view.
+  useEffect(() => {
+    const container = navLinksRef.current
+    const active = container?.querySelector<HTMLElement>('.is-active')
+    if (!container || !active) return
+    const offset = active.getBoundingClientRect().left - container.getBoundingClientRect().left
+    container.scrollTo?.({ left: container.scrollLeft + offset - (container.clientWidth - active.clientWidth) / 2, behavior: 'smooth' })
+  }, [activeSectionId])
 
   // Links such as /vehicles/tucson-2026#offers (card badge, carousel, chatbot) jump to the offers.
   useEffect(() => {
@@ -424,6 +508,46 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
       offersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }, [location.hash, hasOffers, id])
+
+  // Trim carousel: a scroll-snap track. Dots/arrows follow the scroll position.
+  const measureTrimPage = useCallback(() => {
+    const track = trimTrackRef.current
+    if (!track) return
+    const card = track.firstElementChild as HTMLElement | null
+    const perView = card ? Math.max(1, Math.round(track.clientWidth / Math.max(1, card.getBoundingClientRect().width))) : 1
+    const count = Math.max(1, Math.ceil(track.children.length / perView))
+    const maxScroll = track.scrollWidth - track.clientWidth
+    const index = maxScroll <= 1 ? 0 : Math.round((track.scrollLeft / maxScroll) * (count - 1))
+    setTrimPage((current) => (current.index === index && current.count === count ? current : { index, count }))
+  }, [])
+
+  useEffect(() => {
+    trimTrackRef.current?.scrollTo?.({ left: 0 })
+    measureTrimPage()
+    window.addEventListener('resize', measureTrimPage)
+    return () => window.removeEventListener('resize', measureTrimPage)
+  }, [measureTrimPage, activeTrimFuel, id])
+
+  const scrollTrims = (direction: 1 | -1) => {
+    const track = trimTrackRef.current
+    if (!track) return
+    const maxScroll = track.scrollWidth - track.clientWidth
+    if (direction === 1 && track.scrollLeft >= maxScroll - 2) {
+      track.scrollTo({ left: 0, behavior: 'smooth' })
+    } else if (direction === -1 && track.scrollLeft <= 2) {
+      track.scrollTo({ left: maxScroll, behavior: 'smooth' })
+    } else {
+      track.scrollBy({ left: direction * track.clientWidth, behavior: 'smooth' })
+    }
+  }
+
+  const goToTrimPage = (index: number) => {
+    const track = trimTrackRef.current
+    if (!track) return
+    const count = Math.max(1, trimPage.count)
+    const maxScroll = track.scrollWidth - track.clientWidth
+    track.scrollTo({ left: count > 1 ? (index / (count - 1)) * maxScroll : 0, behavior: 'smooth' })
+  }
 
   if (!vehicle) {
     return (
@@ -439,72 +563,100 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
   }
 
   const heroStats = buildHeroStats(vehicle)
-  const keySpecs = buildKeySpecs(vehicle)
+  const heroKind = getVehicleHeroMediaKind(vehicle)
   const offers = sortOffers(vehicle.offers ?? [])
   const offerRegions = Array.from(new Set(offers.map((offer) => offer.region)))
-  const baseModel = vehicle.baseModelId
-  const variants = vehicles
-    .filter((entry) => entry.baseModelId === baseModel)
-    .sort((left, right) => left.msrp - right.msrp)
-  const familyTrims = variants
-    .flatMap<FamilyTrim>((variant) =>
-      (variant.trims ?? []).map((trim) => ({
-        key: `${variant.id}-${trim.name}-${trim.msrp}`,
-        name: trim.name,
-        msrp: trim.msrp,
-        keySpecs: trim.keySpecs,
-        vehicleId: variant.id,
-        vehicleModel: variant.model,
-        vehicleColor: variant.color,
-        powertrain: variant.powertrain,
-        blurb: variant.blurb,
-      })),
-    )
-    .sort((left, right) => left.msrp - right.msrp || left.name.localeCompare(right.name))
   const trimFamilyLabel = formatBaseModelLabel(baseModel)
-  const trimPowertrainOptions = Array.from(new Set(['All', ...variants.map((variant) => getPowertrainLabel(variant.powertrain))]))
   const safetyFeatures = vehicle.safetyFeatures ?? []
   const safetyPageCount = Math.max(1, Math.ceil(safetyFeatures.length / 3))
   const safeActiveSafetyPage = Math.min(activeSafetyPage, Math.max(0, safetyPageCount - 1))
   const visibleSafetyFeatures = safetyFeatures.slice(safeActiveSafetyPage * 3, safeActiveSafetyPage * 3 + 3)
-  const trimPageCount = Math.max(1, Math.ceil(familyTrims.length / 3))
-  const safeActiveTrimPage = Math.min(activeTrimPage, Math.max(0, trimPageCount - 1))
-  const visibleFamilyTrims = familyTrims.slice(safeActiveTrimPage * 3, safeActiveTrimPage * 3 + 3)
+  const trimDotCount = trimPage.count || Math.max(1, Math.ceil(visibleFamilyTrims.length / 3))
 
   return (
-    <section className="vehicle-detail-page">
-      <div className="vehicle-detail-hero">
-        <VehicleHeroMedia vehicle={vehicle} />
+    <section className="vehicle-detail-page" ref={pageRef} onPointerMove={trackSpotlight}>
+      <header className={`vehicle-detail-hero vehicle-stage vehicle-stage--${heroKind}`}>
+        <div className="vehicle-stage__media">
+          <VehicleHeroMedia vehicle={vehicle} />
+        </div>
 
-        <div className="vehicle-detail-hero__copy">
+        <div className="vehicle-detail-hero__copy vehicle-stage__copy">
           <Link className="detail-back-link" to="/">
-            Back to lineup
+            <span aria-hidden="true">&#8592;</span> Back to lineup
           </Link>
-          <p className="eyebrow">Vehicle detail</p>
+          <p className="eyebrow">
+            {vehicle.category} · {getPowertrainLabel(vehicle.powertrain)}
+          </p>
           <h1>{vehicle.year} {vehicle.model}</h1>
           {vehicle.tagline ? <p className="vehicle-detail-tagline">{vehicle.tagline}</p> : null}
           <p className="vehicle-detail-summary">{vehicle.blurb}</p>
 
-          <div className="vehicle-detail-msrp">
-            <span>Starting MSRP</span>
-            <strong>{formatCurrency(vehicle.msrp)}</strong>
-          </div>
-
-          {heroStats.length > 0 ? (
-            <div className="vehicle-detail-stat-grid" aria-label="Headline vehicle stats">
-              {heroStats.map((stat) => (
-                <div className="vehicle-detail-stat" key={`${stat.label}-${stat.value}`}>
-                  <span>{stat.label}</span>
-                  <strong>{stat.value}</strong>
-                </div>
-              ))}
+          <div className="vehicle-stage__price-row">
+            <div className="vehicle-detail-msrp">
+              <span>Starting MSRP</span>
+              <strong>{formatCurrency(vehicle.msrp)}</strong>
             </div>
-          ) : null}
+            <div className="vehicle-stage__actions">
+              {familyTrims.length > 0 ? (
+                <button className="detail-cta detail-cta--primary" type="button" onClick={() => scrollToSection('trims')}>
+                  Explore trims
+                </button>
+              ) : null}
+              {hasOffers ? (
+                <button className="detail-cta" type="button" onClick={() => scrollToSection('offers')}>
+                  View offers
+                </button>
+              ) : null}
+            </div>
+          </div>
         </div>
-      </div>
+
+        {heroStats.length > 0 ? (
+          <div className="vehicle-stage__stats" aria-label="Headline vehicle stats">
+            {heroStats.map((stat, index) => (
+              <div className="vehicle-detail-stat" key={`${stat.label}-${stat.value}`} style={staggerStyle(index)}>
+                <span>{stat.label}</span>
+                <strong>{stat.value}</strong>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {sectionLinks.length > 0 ? (
+          <button
+            className="vehicle-stage__scroll-cue"
+            type="button"
+            aria-label="Scroll to vehicle details"
+            onClick={() => scrollToSection(sectionLinks[0].id)}
+          >
+            <span aria-hidden="true" />
+          </button>
+        ) : null}
+      </header>
+
+      {sectionLinks.length > 1 ? (
+        <nav className="vehicle-section-nav" aria-label={`${vehicle.model} page sections`}>
+          <strong className="vehicle-section-nav__title">{vehicle.model}</strong>
+          <div className="vehicle-section-nav__links" ref={navLinksRef}>
+            {sectionLinks.map((link) => (
+              <button
+                className={`vehicle-section-nav__link ${link.id === activeSectionId ? 'is-active' : ''}`}
+                key={link.id}
+                type="button"
+                aria-current={link.id === activeSectionId ? 'true' : undefined}
+                onClick={() => scrollToSection(link.id)}
+              >
+                {link.label}
+              </button>
+            ))}
+          </div>
+          <span className="vehicle-section-nav__price">From {formatCurrency(vehicle.msrp)}</span>
+          <span className="vehicle-section-nav__progress" aria-hidden="true" />
+        </nav>
+      ) : null}
 
       {offers.length > 0 ? (
-        <section className="vehicle-detail-section vehicle-offers-section" id="offers" ref={offersSectionRef}>
+        <section className="vehicle-detail-section vehicle-offers-section reveal" id="offers" ref={offersSectionRef}>
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Offers</p>
@@ -515,7 +667,11 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
             {offers.map((offer, index) => {
               const validTo = formatOfferDate(offer.validTo)
               return (
-                <article className="vehicle-offer-card" key={`${offer.offerType}-${offer.title}-${offer.variant ?? ''}-${index}`}>
+                <article
+                  className="vehicle-offer-card spotlight"
+                  key={`${offer.offerType}-${offer.title}-${offer.variant ?? ''}-${index}`}
+                  style={staggerStyle(index)}
+                >
                   <span className={`vehicle-offer-card__type vehicle-offer-card__type--${offer.offerType}`}>
                     {offerTypeLabels[offer.offerType]}
                   </span>
@@ -538,7 +694,7 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
       ) : null}
 
       {keySpecs.length > 0 ? (
-        <section className="vehicle-detail-section">
+        <section className="vehicle-detail-section reveal" id="detail-overview">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Overview</p>
@@ -546,8 +702,8 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
             </div>
           </div>
           <div className="vehicle-spec-grid">
-            {keySpecs.map((spec) => (
-              <div className="vehicle-spec-card" key={`${spec.label}-${spec.value}`}>
+            {keySpecs.map((spec, index) => (
+              <div className="vehicle-spec-card spotlight" key={`${spec.label}-${spec.value}`} style={staggerStyle(index)}>
                 <span>{spec.label}</span>
                 <strong>{spec.value}</strong>
               </div>
@@ -557,7 +713,7 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
       ) : null}
 
       {variants.length > 1 ? (
-        <section className="vehicle-detail-section">
+        <section className="vehicle-detail-section reveal" id="detail-family">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Variants</p>
@@ -565,8 +721,17 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
             </div>
           </div>
           <div className="variant-row" aria-label="Related variants">
-            {variants.map((variant) => (
-              <Link className={`variant-card ${variant.id === vehicle.id ? 'active' : ''}`} key={variant.id} to={`/vehicles/${variant.id}`}>
+            {variants.map((variant, index) => (
+              <Link
+                className={`variant-card spotlight ${variant.id === vehicle.id ? 'active' : ''}`}
+                key={variant.id}
+                to={`/vehicles/${variant.id}`}
+                aria-current={variant.id === vehicle.id ? 'page' : undefined}
+                style={staggerStyle(index)}
+              >
+                {variant.sourceImageUrl ? (
+                  <img className="variant-card__image" src={variant.sourceImageUrl} alt="" loading="lazy" decoding="async" />
+                ) : null}
                 <span>{variant.year}</span>
                 <strong>{variant.model}</strong>
                 <small>{formatCurrency(variant.msrp)}</small>
@@ -577,81 +742,92 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
       ) : null}
 
       {vehicle.hybridAdvantages && vehicle.hybridAdvantages.length > 0 ? (
-        <section className="vehicle-detail-section">
+        <section className="vehicle-detail-section reveal" id="detail-hybrid">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Hybrid</p>
               <h2>Why choose hybrid</h2>
             </div>
           </div>
-            <div className="hybrid-advantage-grid">
-            {vehicle.hybridAdvantages.map((advantage) => (
-                <article className="hybrid-advantage-tile" key={advantage.title}>
-                  <span className="hybrid-advantage-tile__icon" aria-hidden="true">
-                    <HybridAdvantageIcon title={advantage.title} />
-                  </span>
-                  <div className="hybrid-advantage-tile__copy">
-                    <strong>{advantage.title}</strong>
-                    <p>{advantage.description}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        ) : null}
+          <div className="hybrid-advantage-grid">
+            {vehicle.hybridAdvantages.map((advantage, index) => (
+              <article className="hybrid-advantage-tile spotlight" key={advantage.title} style={staggerStyle(index)}>
+                <span className="hybrid-advantage-tile__icon" aria-hidden="true">
+                  <HybridAdvantageIcon title={advantage.title} />
+                </span>
+                <div className="hybrid-advantage-tile__copy">
+                  <strong>{advantage.title}</strong>
+                  <p>{advantage.description}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
-        {vehicle.electricAdvantages && vehicle.electricAdvantages.length > 0 ? (
-          <section className="vehicle-detail-section">
-            <div className="section-heading section-heading--detail">
-              <div>
-                <p className="eyebrow">Electric</p>
-                <h2>Why choose electric</h2>
-              </div>
+      {vehicle.electricAdvantages && vehicle.electricAdvantages.length > 0 ? (
+        <section className="vehicle-detail-section reveal" id="detail-electric">
+          <div className="section-heading section-heading--detail">
+            <div>
+              <p className="eyebrow">Electric</p>
+              <h2>Why choose electric</h2>
             </div>
-            <div className="electric-advantage-grid">
-              {vehicle.electricAdvantages.map((advantage) => (
-                <article className="electric-advantage-tile" key={advantage.title}>
-                  <span className="electric-advantage-tile__icon" aria-hidden="true">
-                    <ElectricAdvantageIcon title={advantage.title} />
-                  </span>
-                  <div className="electric-advantage-tile__copy">
-                    <strong>{advantage.title}</strong>
-                    <p>{advantage.description}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        ) : null}
+          </div>
+          <div className="electric-advantage-grid">
+            {vehicle.electricAdvantages.map((advantage, index) => (
+              <article className="electric-advantage-tile spotlight" key={advantage.title} style={staggerStyle(index)}>
+                <span className="electric-advantage-tile__icon" aria-hidden="true">
+                  <ElectricAdvantageIcon title={advantage.title} />
+                </span>
+                <div className="electric-advantage-tile__copy">
+                  <strong>{advantage.title}</strong>
+                  <p>{advantage.description}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {familyTrims.length > 0 ? (
-        <section className="vehicle-detail-section">
+        <section className="vehicle-detail-section reveal" id="trims">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Trims</p>
               <h2>Trim walkthrough</h2>
             </div>
           </div>
-          <div className="trim-walkthrough__toolbar" aria-hidden="true">
+          <div className="trim-walkthrough__toolbar">
             <div className="trim-walkthrough__meta">
-              <span className="trim-walkthrough__count">{familyTrims.length} {trimFamilyLabel} trims</span>
-              <div className="trim-walkthrough__filters">
-                {trimPowertrainOptions.map((option, index) => (
-                  <span className={`trim-walkthrough__filter ${index === 0 ? 'is-active' : ''}`} key={option}>
-                    {option}
-                  </span>
-                ))}
-              </div>
+              <span className="trim-walkthrough__count" aria-live="polite">
+                {visibleFamilyTrims.length} {trimFamilyLabel} {activeTrimFuel === 'All' ? '' : `${activeTrimFuel} `}trims
+              </span>
+              {/* Like hyundaiusa.com, fuel tabs only appear when the family mixes powertrains. */}
+              {trimFuelOptions.length > 1 ? (
+                <div className="trim-walkthrough__filters" role="group" aria-label="Filter trims by fuel type">
+                  {['All', ...trimFuelOptions].map((option) => (
+                    <button
+                      className={`trim-walkthrough__filter ${option === activeTrimFuel ? 'is-active' : ''}`}
+                      key={option}
+                      type="button"
+                      aria-pressed={option === activeTrimFuel}
+                      onClick={() => setTrimFuelFilter(option)}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
             <button className="trim-walkthrough__chooser" type="button">Help me choose a trim</button>
           </div>
-          <div className="trim-showcase-grid">
-            {visibleFamilyTrims.map((trim) => (
-              <article className="trim-showcase-card" key={trim.key}>
+          <div className="trim-showcase-grid" ref={trimTrackRef} onScroll={measureTrimPage}>
+            {visibleFamilyTrims.map((trim, index) => (
+              <article className="trim-showcase-card spotlight" key={trim.key} style={staggerStyle(index)}>
                 <div className="trim-showcase-card__header">
                   <div className="trim-showcase-card__fuel">
                     <FuelBadgeIcon />
-                    <span>{getPowertrainLabel(trim.powertrain)}</span>
+                    <span>{trim.fuelLabel}</span>
                   </div>
                   <strong>{trim.name}</strong>
                   <small>{trim.vehicleModel}</small>
@@ -662,8 +838,8 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
                   <strong>{formatCurrency(trim.msrp)}</strong>
                 </div>
                 <div className="trim-showcase-card__swatches" aria-label={`${trim.name} exterior color swatches`}>
-                  {buildTrimSwatches(trim.vehicleColor).map((swatch, index) => (
-                    <span className="trim-showcase-card__swatch" key={`${trim.name}-swatch-${index}`} style={{ backgroundColor: swatch }} />
+                  {(trim.swatches?.length ? trim.swatches : buildTrimSwatches(trim.vehicleColor)).map((swatch, swatchIndex) => (
+                    <span className="trim-showcase-card__swatch" key={`${trim.key}-swatch-${swatchIndex}`} style={{ backgroundColor: swatch }} />
                   ))}
                 </div>
                 <div className="trim-showcase-card__specs">
@@ -680,50 +856,55 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
                   </ul>
                 </div>
                 <div className="trim-showcase-card__actions">
-                  <button className="trim-showcase-card__button trim-showcase-card__button--secondary" type="button">
-                    Explore
-                  </button>
-                  <button className="trim-showcase-card__button trim-showcase-card__button--primary" type="button">
+                  {trim.vehicleId === vehicle.id ? (
+                    <button
+                      className="trim-showcase-card__button trim-showcase-card__button--secondary"
+                      type="button"
+                      onClick={() => scrollToSection(sectionLinks[0]?.id ?? 'trims')}
+                    >
+                      Explore
+                    </button>
+                  ) : (
+                    <Link className="trim-showcase-card__button trim-showcase-card__button--secondary" to={`/vehicles/${trim.vehicleId}`}>
+                      Explore
+                    </Link>
+                  )}
+                  <a
+                    className="trim-showcase-card__button trim-showcase-card__button--primary"
+                    href={trim.vehicleHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     Build
-                  </button>
+                  </a>
                 </div>
               </article>
             ))}
           </div>
           <div className="trim-carousel__footer">
-            <button
-              className="trim-carousel__arrow"
-              type="button"
-              aria-label="Previous trim cards"
-              onClick={() => setActiveTrimPage((current) => (current === 0 ? trimPageCount - 1 : current - 1))}
-            >
+            <button className="trim-carousel__arrow" type="button" aria-label="Previous trim cards" onClick={() => scrollTrims(-1)}>
               &#8249;
             </button>
             <div className="trim-carousel__dots">
-              {Array.from({ length: trimPageCount }, (_, index) => (
+              {Array.from({ length: trimDotCount }, (_, index) => (
                 <button
-                  className={`trim-carousel__dot ${index === safeActiveTrimPage ? 'is-active' : ''}`}
+                  className={`trim-carousel__dot ${index === trimPage.index ? 'is-active' : ''}`}
                   key={`trim-dot-${index}`}
                   type="button"
                   aria-label={`Show trim page ${index + 1}`}
-                  onClick={() => setActiveTrimPage(index)}
+                  onClick={() => goToTrimPage(index)}
                 />
               ))}
             </div>
-            <button
-              className="trim-carousel__arrow"
-              type="button"
-              aria-label="Next trim cards"
-              onClick={() => setActiveTrimPage((current) => (current + 1) % trimPageCount)}
-            >
+            <button className="trim-carousel__arrow" type="button" aria-label="Next trim cards" onClick={() => scrollTrims(1)}>
               &#8250;
             </button>
           </div>
         </section>
       ) : null}
 
-      {vehicle.safetyFeatures && vehicle.safetyFeatures.length > 0 ? (
-        <section className="vehicle-detail-section">
+      {safetyFeatures.length > 0 ? (
+        <section className="vehicle-detail-section reveal" id="detail-safety">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Safety</p>
@@ -731,12 +912,12 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
             </div>
           </div>
           <div className="safety-carousel" aria-label="Hyundai SmartSense feature cards">
-            <div className="safety-carousel__track">
-              {visibleSafetyFeatures.map((feature) => {
+            <div className="safety-carousel__track" key={safeActiveSafetyPage}>
+              {visibleSafetyFeatures.map((feature, index) => {
                 const media = resolveSafetyMedia(feature)
 
                 return (
-                  <article className="safety-feature-card" key={feature.slug}>
+                  <article className="safety-feature-card spotlight" key={`${feature.slug}-${index}`} style={staggerStyle(index)}>
                     <div className="safety-feature-card__media">
                       {media ? (
                         <img
@@ -791,7 +972,7 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
       ) : null}
 
       {vehicle.awards && vehicle.awards.length > 0 ? (
-        <section className="vehicle-detail-section">
+        <section className="vehicle-detail-section reveal" id="detail-awards">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">Awards</p>
@@ -799,8 +980,8 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
             </div>
           </div>
           <div className="detail-list-grid detail-list-grid--awards">
-            {vehicle.awards.map((award) => (
-              <article className="detail-list-card detail-list-card--award" key={award.title}>
+            {vehicle.awards.map((award, index) => (
+              <article className="detail-list-card detail-list-card--award spotlight" key={award.title} style={staggerStyle(index)}>
                 <span className="award-icon" aria-hidden="true">
                   <AwardIcon />
                 </span>
@@ -813,7 +994,7 @@ export function VehicleDetailPage({ vehicles }: VehicleDetailPageProps) {
       ) : null}
 
       {vehicle.faqs && vehicle.faqs.length > 0 ? (
-        <section className="vehicle-detail-section">
+        <section className="vehicle-detail-section reveal" id="detail-faq">
           <div className="section-heading section-heading--detail">
             <div>
               <p className="eyebrow">FAQ</p>

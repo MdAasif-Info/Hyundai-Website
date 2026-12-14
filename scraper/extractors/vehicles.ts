@@ -3,6 +3,7 @@ import type { ScraperSession } from '../browser.ts'
 import { scraperConfig } from '../config.ts'
 import { createLogger } from '../logger.ts'
 import type { FuelType, ScrapedTrim, ScrapedVehicle } from '../types.ts'
+import { mergeSiteTrims, scrapeModelPage } from './modelPage.ts'
 
 const log = createLogger('extract.vehicles')
 
@@ -333,15 +334,34 @@ export const scrapeVehicles = async (session: ScraperSession): Promise<VehicleSc
 
   for (const seed of seeds) {
     const url = scraperConfig.api.modelOptions(seed.vlpPath)
+    let vehicle: ScrapedVehicle
     try {
       const options = await session.fetchJson<ApiModelOptions>(url)
-      vehicles.push(buildVehicle(seed.slug, seed.year, seed.name, seed.bodyStyle, seed.price, seed.image, seed.tagline, summarizeOptions(options), source))
+      vehicle = buildVehicle(seed.slug, seed.year, seed.name, seed.bodyStyle, seed.price, seed.image, seed.tagline, summarizeOptions(options), source)
       attempts.push({ url, ok: true })
     } catch (error) {
       // Keep the existing DB row untouched rather than writing a half-filled record.
       attempts.push({ url, ok: false, error: String(error) })
       protectedIds.push(vehicleIdFor(seed.slug, seed.year))
       log.warn('model options failed; row left unchanged', { slug: seed.slug, error })
+      continue
+    }
+
+    // Model page: hero video + the site's own trim copy. If the page cannot be loaded the
+    // row is left unchanged (rather than dropping its video/trim copy for a day).
+    const pageUrl = scraperConfig.pages.model(seed.slug)
+    try {
+      const content = await scrapeModelPage(session, seed.slug)
+      vehicle.trims = mergeSiteTrims(vehicle.trims, content.siteTrims, vehicle.fuelType)
+      vehicle.heroVideoUrl = content.heroVideoUrl
+      vehicle.heroPosterUrl = content.heroPosterUrl
+      vehicle.heroImageUrl = content.heroImageUrl
+      attempts.push({ url: pageUrl, ok: true })
+      vehicles.push(vehicle)
+    } catch (error) {
+      attempts.push({ url: pageUrl, ok: false, error: String(error) })
+      protectedIds.push(vehicle.id)
+      log.warn('model page failed; row left unchanged', { slug: seed.slug, error })
     }
   }
 

@@ -78,6 +78,9 @@ export const toAppVehicle = (scraped: ScrapedVehicle): Vehicle => {
     wheelSize: scraped.wheelSize ?? curated?.wheelSize,
     trims: scraped.trims.length > 0 ? scraped.trims : curated?.trims,
     sourceImageUrl: withImageParams(scraped.imageUrl) ?? curated?.sourceImageUrl,
+    heroVideoUrl: scraped.heroVideoUrl ?? curated?.heroVideoUrl,
+    heroPosterUrl: scraped.heroPosterUrl ?? curated?.heroPosterUrl,
+    heroImageUrl: scraped.heroImageUrl ?? curated?.heroImageUrl,
   }
 }
 
