@@ -4,11 +4,32 @@ import {
   applyUiAction,
   buildInitialUiStateFromPathname,
   deriveVisibleVehicles,
+  hasActiveFilters,
   HOME_ROUTE,
   initialUiState,
 } from './uiState'
 
+describe('hasActiveFilters', () => {
+  it('treats seat, drivetrain and feature filters as active so the grid replaces the landing page', () => {
+    expect(hasActiveFilters({})).toBe(false)
+    expect(hasActiveFilters({ ids: [] })).toBe(false)
+    expect(hasActiveFilters({ seats_min: 5, seats_max: 5 })).toBe(true)
+    expect(hasActiveFilters({ drivetrain: 'AWD' })).toBe(true)
+    expect(hasActiveFilters({ feature_query: 'Blind-Spot View Monitor' })).toBe(true)
+  })
+})
+
 describe('deriveVisibleVehicles', () => {
+  it('replaces both seat bounds when a new seat question follows "only 5 seats"', () => {
+    const onlyFive = applyUiAction(initialUiState, { type: 'update_vehicle_filters', filters: { seats_min: 5, seats_max: 5 } })
+    const sevenPlus = applyUiAction(onlyFive, { type: 'update_vehicle_filters', filters: { seats_min: 7 } })
+
+    expect(sevenPlus.active_filters).toEqual({ seats_min: 7 })
+    const visible = deriveVisibleVehicles(vehicles, sevenPlus)
+    expect(visible.length).toBeGreaterThan(0)
+    expect(visible.every((vehicle) => (vehicle.seating ?? 0) >= 7)).toBe(true)
+  })
+
   it('keeps seat and drivetrain filters that come with a body style', () => {
     const onSuvPage = { ...initialUiState, active_filters: { body_style: 'SUVs' } }
     const next = applyUiAction(onSuvPage, {
@@ -23,6 +44,11 @@ describe('deriveVisibleVehicles', () => {
   })
 
   it('filters by minimum seats and drivetrain', () => {
+    const exactlyFive = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { seats_min: 5, seats_max: 5 } })
+    expect(exactlyFive.length).toBeGreaterThan(0)
+    expect(exactlyFive.every((vehicle) => vehicle.seating === 5)).toBe(true)
+    expect(exactlyFive.some((vehicle) => vehicle.category === 'Future Vehicles')).toBe(false)
+
     const withSeats = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { seats_min: 7 } })
     const withAwd = deriveVisibleVehicles(vehicles, { ...initialUiState, active_filters: { drivetrain: 'AWD' } })
 

@@ -626,6 +626,8 @@ describe('executeHeuristicAgentTurn seats and drivetrain', () => {
     ['which cars have AWD', { drivetrain: 'AWD' }, 'Showing Hyundai vehicles with AWD available.'],
     ['which cars have 7 seater', { seats_min: 7 }, 'Showing Hyundai vehicles with 7+ seats.'],
     ['show me seven seater SUVs under $50k', { body_style: 'SUVs', price_max: 50000, seats_min: 7 }, 'Showing Hyundai SUVs under $50,000 with 7+ seats.'],
+    ['which cars have only 5 seats', { seats_min: 5, seats_max: 5 }, 'Showing Hyundai vehicles with exactly 5 seats.'],
+    ['show me cars with less than 7 seats', { seats_max: 6 }, 'Showing Hyundai vehicles with up to 6 seats.'],
   ])('%s', async (prompt, filters, text) => {
     const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt })
 

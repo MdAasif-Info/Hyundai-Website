@@ -5,7 +5,7 @@ import {
   detectDrivetrain,
   detectFuel,
   detectPriceMax,
-  detectSeatsMin,
+  detectSeatRange,
   filterLocalVehicles,
   findVehicleMatchesInPrompt,
   detectSortOption,
@@ -64,19 +64,26 @@ type PlanningContext = {
   category: ReturnType<typeof detectCategory>
   fuel: ReturnType<typeof detectFuel>
   priceMax: number | undefined
-  seatsMin: number | undefined
+  seatRange: ReturnType<typeof detectSeatRange>
   drivetrain: ReturnType<typeof detectDrivetrain>
   sortOption: string | undefined
 }
 
 type NormalizedAgentTurnRequest = AgentTurnRequest & { ui_state: UIState; conversation_id: string }
 
+const describeSeats = (min: number | undefined, max: number | undefined) => {
+  if (min !== undefined && max !== undefined) return min === max ? `exactly ${min} seats` : `${min}-${max} seats`
+  if (min !== undefined) return `${min}+ seats`
+  if (max !== undefined) return `up to ${max} seats`
+  return ''
+}
+
 const buildFilterResponse = (filters: FilterState) => {
   const noun = filters.body_style ?? 'vehicles'
   const fuel = filters.fuel ? ` (${filters.fuel.toLowerCase()})` : ''
   const price = filters.price_max !== undefined ? ` under $${filters.price_max.toLocaleString()}` : ''
   const extras = [
-    filters.seats_min !== undefined ? `${filters.seats_min}+ seats` : '',
+    describeSeats(filters.seats_min, filters.seats_max),
     filters.drivetrain ? `${filters.drivetrain} available` : '',
   ].filter(Boolean)
   const withClause = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
@@ -94,12 +101,16 @@ const buildFilterSet = (context: PlanningContext): FilterState => {
   if (context.priceMax !== undefined) {
     filters.price_max = context.priceMax
   }
-  if (context.seatsMin !== undefined || context.drivetrain) {
+  if (context.seatRange !== undefined || context.drivetrain) {
     // "Which cars have AWD / 7 seats?" asks about the lineup, not the vehicles currently pinned by id.
     delete filters.ids
   }
-  if (context.seatsMin !== undefined) {
-    filters.seats_min = context.seatsMin
+  if (context.seatRange !== undefined) {
+    // A new seat question replaces any earlier seat bounds.
+    delete filters.seats_min
+    delete filters.seats_max
+    if (context.seatRange.min !== undefined) filters.seats_min = context.seatRange.min
+    if (context.seatRange.max !== undefined) filters.seats_max = context.seatRange.max
   }
   if (context.drivetrain) {
     filters.drivetrain = context.drivetrain
@@ -199,7 +210,7 @@ const planFilterAction = async (context: PlanningContext) => {
     return null
   }
 
-  if (!(context.priceMax !== undefined || context.fuel || context.category || context.seatsMin !== undefined || context.drivetrain)) {
+  if (!(context.priceMax !== undefined || context.fuel || context.category || context.seatRange !== undefined || context.drivetrain)) {
     return null
   }
   if (!canUse(context.availableTools, 'update_vehicle_filters')) {
@@ -220,7 +231,7 @@ const planFilterAction = async (context: PlanningContext) => {
     context.category &&
     context.priceMax === undefined &&
     context.fuel === undefined &&
-    context.seatsMin === undefined &&
+    context.seatRange === undefined &&
     context.drivetrain === undefined
 
   const exactVehicleAnalysis = analyzeExactVehiclePrompt(context.prompt, context.request.input_source)
@@ -474,7 +485,7 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     category: categorySelection ?? detectCategory(prompt),
     fuel: normalizedRequest.input_source?.type === 'category_button' ? undefined : detectFuel(prompt),
     priceMax: detectPriceMax(prompt),
-    seatsMin: detectSeatsMin(prompt),
+    seatRange: detectSeatRange(prompt),
     drivetrain: detectDrivetrain(prompt),
     sortOption: detectSortOption(prompt),
   }

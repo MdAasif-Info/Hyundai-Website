@@ -2209,12 +2209,19 @@
 .chat-category-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  align-items: center;
+  gap: 0.3rem 1.2rem;
+  /* Clips the divider of whichever item starts a line, so wrapped rows don't begin with "|". */
+  overflow: hidden;
 }
 
 .chat-category-list > button {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   border: 0;
   padding: 0.12rem 0;
   border-radius: 0;
@@ -2231,6 +2238,18 @@
     text-decoration-color var(--ease-premium);
 }
 
+/* Thin vertical divider in the gap before each shortcut so they don't read as one sentence. */
+.chat-category-list > button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -0.6rem;
+  width: 1px;
+  height: 0.8rem;
+  background: rgba(217, 230, 244, 0.35);
+  transform: translateY(-50%);
+}
+
 .chat-category-list > button:hover {
   background: transparent;
   text-decoration: underline;
@@ -2240,6 +2259,11 @@
   background: transparent;
   color: #f4f8fc;
   text-decoration: underline;
+}
+
+.chat-category-list > button.chat-category-guide {
+  color: #5cc8ff;
+  font-weight: 600;
 }
 
 .suggestions-block .eyebrow {

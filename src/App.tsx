@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
+import { Compass, MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
 import hyundaiHeaderLogo from './assets/fifa-logo-hyundai.png'
@@ -34,6 +34,7 @@ import {
   browseRoutePaths,
   buildInitialUiStateFromPathname,
   deriveVisibleVehicles,
+  hasActiveFilters,
   HOME_ROUTE,
   routeToBodyStyle,
 } from './lib/uiState'
@@ -81,6 +82,8 @@ const HYUNDAI_HERO_VIDEO =
 const HYUNDAI_HERO_POSTER =
   'https://s7d1.scene7.com/is/image/hyundai/2026-FIFA-hp-desktop-poster-16x9-v2?wid=1600&hei=900&fmt=webp&fit=constrain,1'
 const SHOW_USAGE_DEBUG = import.meta.env.VITE_SHOW_USAGE_DEBUG === 'true'
+// Starts the guided "quick questions" flow (server/agent/guide.ts matches "guide me").
+const GUIDE_ME_PROMPT = 'Guide me to the right Hyundai'
 const MANUAL_SYNC_DELAY_MS = 1200
 
 const initialMessages: AgentMessage[] = [
@@ -242,10 +245,7 @@ const buildContextualSuggestions = ({
 }) => {
   const hasNoScopedView =
     uiState.current_page === '/us/en' &&
-    uiState.active_filters.body_style === undefined &&
-    uiState.active_filters.fuel === undefined &&
-    uiState.active_filters.price_max === undefined &&
-    (uiState.active_filters.ids?.length ?? 0) === 0 &&
+    !hasActiveFilters(uiState.active_filters) &&
     comparisonVehicles.length === 0 &&
     !isDetailRoute
 
@@ -527,12 +527,8 @@ function App() {
     void loadHeroSlides()
   }, [])
 
-  const isHomeView =
-    uiState.current_page === '/us/en' &&
-    uiState.active_filters.body_style === undefined &&
-    uiState.active_filters.fuel === undefined &&
-    uiState.active_filters.price_max === undefined &&
-    (uiState.active_filters.ids?.length ?? 0) === 0
+  // Any filter (including seats, drivetrain or a safety feature) switches from the landing hero to the grid.
+  const isHomeView = uiState.current_page === '/us/en' && !hasActiveFilters(uiState.active_filters)
 
   const showVehicleView = !isHomeView || uiState.open_modal === 'comparison'
   const visibleVehicles = deriveVisibleVehicles(vehicles, uiState)
@@ -1644,6 +1640,15 @@ function App() {
                   <section className="chat-category-block" aria-label="Vehicle category shortcuts">
                     <p className="eyebrow">What are you looking for today?</p>
                     <div className="chat-category-list">
+                      <button
+                        type="button"
+                        className="chat-category-guide"
+                        onClick={() => void submitPrompt(GUIDE_ME_PROMPT)}
+                        title="Answer a few quick questions and get a recommendation"
+                      >
+                        <Compass size={13} strokeWidth={2.2} aria-hidden="true" />
+                        Guide me
+                      </button>
                       {categories.map((category) => (
                         <button
                           key={category}

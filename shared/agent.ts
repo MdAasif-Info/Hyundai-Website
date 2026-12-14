@@ -9,6 +9,8 @@ export type FilterState = {
   feature_query?: string
   /** Minimum seating capacity, e.g. 7 for "7 seater" / "three rows". */
   seats_min?: number
+  /** Maximum seating capacity, e.g. 5 for "only 5 seats" / "up to 5 seats". */
+  seats_max?: number
   /** Required drivetrain availability, e.g. AWD. */
   drivetrain?: Drivetrain
 }
@@ -23,7 +25,11 @@ export const vehicleHasDrivetrain = (available: string | undefined, wanted: Driv
   return /\b(rwd|rear[- ]wheel)\b/i.test(available)
 }
 
-export const vehicleHasSeats = (seating: number | undefined, seatsMin: number) => (seating ?? 5) >= seatsMin
+export const vehicleHasSeats = (seating: number | undefined, seatsMin?: number, seatsMax?: number) => {
+  // Concepts and upcoming models have no seat count, so they never match a seat filter.
+  if (seating === undefined) return false
+  return (seatsMin === undefined || seating >= seatsMin) && (seatsMax === undefined || seating <= seatsMax)
+}
 
 export type UIState = {
   current_page: string

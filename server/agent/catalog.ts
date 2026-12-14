@@ -67,7 +67,7 @@ export const filterLocalVehicles = (filters: FilterState) =>
       return false
     }
 
-    if (filters.seats_min !== undefined && !vehicleHasSeats(vehicle.seating, filters.seats_min)) {
+    if ((filters.seats_min !== undefined || filters.seats_max !== undefined) && !vehicleHasSeats(vehicle.seating, filters.seats_min, filters.seats_max)) {
       return false
     }
 
@@ -433,18 +433,49 @@ export const detectFuel = (prompt: string): FilterState['fuel'] | undefined => {
 
 const seatWords: Record<string, number> = { two: 2, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 }
 
-/** "7 seater", "seven seats", "8-passenger", "three rows" -> minimum seats. */
-export const detectSeatsMin = (prompt: string) => {
+export type SeatRange = { min?: number; max?: number }
+
+const SEAT_COUNT = String.raw`(\d|two|four|five|six|seven|eight|nine)\s*\+?\s*[- ]?\s*(?:seater|seats?|seating|passengers?)\b`
+
+const readSeatCount = (value: string) => seatWords[value] ?? Number(value)
+
+/**
+ * Seat range from the prompt:
+ * "only / exactly / just 5 seats" -> 5..5, "up to / at most 5 seats", "5 seats or fewer" -> ..5,
+ * "less than / fewer than / under 7 seats" -> ..6, "at least 7 / 7+ / 7 or more / three rows" -> 7..,
+ * plain "7 seater" -> 7.. (more seats also fit), plain "5 seats" -> exactly 5 (5 is the smallest size).
+ */
+export const detectSeatRange = (prompt: string): SeatRange | undefined => {
   const normalized = prompt.toLowerCase()
   if (/\b(three|3)[- ]?rows?\b|\bthird[- ]row\b/.test(normalized)) {
-    return 7
+    return { min: 7 }
   }
-  const match = /\b(\d|two|four|five|six|seven|eight|nine)\s*[- ]?\s*(seater|seats?|seating|passengers?)\b/.exec(normalized)
+
+  const match = new RegExp(String.raw`\b${SEAT_COUNT}`).exec(normalized)
   if (!match) {
     return undefined
   }
-  const seats = seatWords[match[1]] ?? Number(match[1])
-  return seats >= 2 && seats <= 9 ? seats : undefined
+  const seats = readSeatCount(match[1])
+  if (!(seats >= 2 && seats <= 9)) {
+    return undefined
+  }
+
+  const before = normalized.slice(Math.max(0, match.index - 24), match.index)
+  const after = normalized.slice(match.index + match[0].length, match.index + match[0].length + 16)
+
+  if (/\b(only|exactly|just)\s*$/.test(before) || /^\s*only\b/.test(after)) {
+    return { min: seats, max: seats }
+  }
+  if (/\b(less|fewer)\s+than\s*$|\bunder\s*$|\bbelow\s*$/.test(before)) {
+    return seats > 2 ? { max: seats - 1 } : undefined
+  }
+  if (/\b(up\s+to|at\s+most|no\s+more\s+than|max(imum)?(\s+of)?)\s*$/.test(before) || /^\s*or\s+(fewer|less)\b/.test(after)) {
+    return { max: seats }
+  }
+  if (/\b(at\s+least|min(imum)?(\s+of)?|more\s+than)\s*$/.test(before) || /\+/.test(match[0]) || /^\s*or\s+more\b/.test(after)) {
+    return /\bmore\s+than\s*$/.test(before) ? { min: seats + 1 } : { min: seats }
+  }
+  return seats <= 5 ? { min: seats, max: seats } : { min: seats }
 }
 
 export const detectDrivetrain = (prompt: string): Drivetrain | undefined => {
@@ -456,7 +487,11 @@ export const detectDrivetrain = (prompt: string): Drivetrain | undefined => {
 }
 
 export const detectPriceMax = (prompt: string) => {
-  const matched = /under\s*\$?\s*([\d,]+)\s*([kK]?)/i.exec(prompt) ?? /below\s*\$?\s*([\d,]+)\s*([kK]?)/i.exec(prompt)
+  // "under 7 seats" is a seat limit, not a $7 budget.
+  const notSeats = String.raw`(?!\s*[- ]?\s*(?:seater|seats?|seating|passengers?|rows?)\b)`
+  const matched =
+    new RegExp(String.raw`under\s*\$?\s*([\d,]+)\s*([kK]?)\b${notSeats}`, 'i').exec(prompt) ??
+    new RegExp(String.raw`below\s*\$?\s*([\d,]+)\s*([kK]?)\b${notSeats}`, 'i').exec(prompt)
   if (!matched) {
     return undefined
   }

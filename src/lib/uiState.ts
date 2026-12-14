@@ -81,6 +81,24 @@ const sortVehicles = (vehicles: Vehicle[], sortOption: string | undefined) => {
   }
 }
 
+/**
+ * Merges a follow-up filter into the current one. Seat bounds are one setting: a new
+ * seat question ("7 seats") replaces both old bounds, so "only 5" then "7 seats" never
+ * leaves an impossible 7..5 range behind.
+ */
+export const mergeFilters = (current: UIState['active_filters'], next: UIState['active_filters']) => {
+  const base = { ...current }
+  if (next.seats_min !== undefined || next.seats_max !== undefined) {
+    delete base.seats_min
+    delete base.seats_max
+  }
+  return { ...base, ...next }
+}
+
+/** True when any grid filter is set (body style, fuel, price, ids, seats, drivetrain, feature…). */
+export const hasActiveFilters = (filters: UIState['active_filters']) =>
+  Object.values(filters).some((value) => (Array.isArray(value) ? value.length > 0 : value !== undefined && value !== ''))
+
 export const deriveVisibleVehicles = (vehicles: Vehicle[], uiState: UIState) => {
   const { active_filters: filters } = uiState
   const visible = vehicles.filter((vehicle) => {
@@ -103,7 +121,7 @@ export const deriveVisibleVehicles = (vehicles: Vehicle[], uiState: UIState) => 
       return false
     }
 
-    if (filters.seats_min !== undefined && !vehicleHasSeats(vehicle.seating, filters.seats_min)) {
+    if ((filters.seats_min !== undefined || filters.seats_max !== undefined) && !vehicleHasSeats(vehicle.seating, filters.seats_min, filters.seats_max)) {
       return false
     }
 
@@ -166,10 +184,7 @@ export const applyUiAction = (uiState: UIState, action: UIAction | null): UIStat
         current_component: 'VehicleGrid',
         highlighted_vehicle_id: action.highlight_vehicle_id ?? uiState.highlighted_vehicle_id,
         selected_vehicle: action.highlight_vehicle_id ?? uiState.selected_vehicle,
-        active_filters: action.filters.ids ? action.filters : {
-          ...uiState.active_filters,
-          ...action.filters,
-        },
+        active_filters: action.filters.ids ? action.filters : mergeFilters(uiState.active_filters, action.filters),
       }
     case 'compare_vehicles':
       return {

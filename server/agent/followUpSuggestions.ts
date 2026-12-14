@@ -2,6 +2,7 @@ import type { Vehicle, VehicleCategory } from '../../src/data/hyundaiData.ts'
 import { getCatalogVehicle } from '../catalogStore.js'
 import type { FilterState, UIAction } from '../../shared/agent.js'
 import { filterLocalVehicles } from './catalog.js'
+import { mergeFilters } from '../../src/lib/uiState.js'
 
 type SuggestionContext = {
   category?: string
@@ -335,10 +336,8 @@ const routeToCategory: Record<string, VehicleCategory | undefined> = {
   '/us/en/future-vehicles': 'Future Vehicles',
 }
 
-const mergeFiltersForSuggestions = (current: FilterState, next?: FilterState): FilterState => ({
-  ...current,
-  ...next,
-})
+const mergeFiltersForSuggestions = (current: FilterState, next?: FilterState): FilterState =>
+  next ? mergeFilters(current, next) : { ...current }
 
 export const resolveSuggestionContext = ({
   uiAction,
