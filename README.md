@@ -185,6 +185,8 @@ The scraper reads `.env` when it exists. `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`
 
 [.github/workflows/scrape.yml](.github/workflows/scrape.yml) runs at 02:00 UTC daily and on demand (**Actions → Daily Hyundai scrape → Run workflow**, with an optional dry run). Runs never overlap (concurrency group), time out after 30 minutes, and upload logs, screenshots and HTML of failing pages as an artifact on failure.
 
+> **Use "Run workflow", not "Re-run jobs".** Re-running an existing run always checks out that run's original commit, so it scrapes with old code. To scrape with the latest `main`, start a new run (or `gh workflow run scrape.yml --ref main`).
+
 Add these under **Settings → Secrets and variables → Actions**:
 
 | Name | Type | Value |

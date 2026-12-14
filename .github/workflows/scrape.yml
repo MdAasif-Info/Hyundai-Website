@@ -21,7 +21,9 @@ permissions:
 
 jobs:
   scrape:
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` moved to 26.04, where `playwright install --with-deps`
+    # fails (403 from the image's packages.microsoft.com apt source).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
