@@ -17,8 +17,16 @@ let source: CatalogSource = 'static'
 let loadedAt: string | null = null
 const listeners = new Set<Listener>()
 
-// Fields the browser may see: every key used by the bundled catalog, plus offers.
-const publicVehicleKeys = new Set<string>([...staticVehicles.flatMap((vehicle) => Object.keys(vehicle)), 'tagline', 'offers'])
+// Fields the browser may see: every key used by the bundled catalog, plus scraped-only fields
+// (offers, hero media) that the bundled data never sets. New scraped Vehicle fields must be listed here.
+const publicVehicleKeys = new Set<string>([
+  ...staticVehicles.flatMap((vehicle) => Object.keys(vehicle)),
+  'tagline',
+  'offers',
+  'heroVideoUrl',
+  'heroPosterUrl',
+  'heroImageUrl',
+])
 
 /** Drops anything that is not a known Vehicle field before it leaves the server. */
 export const toPublicVehicle = (vehicle: Vehicle): Vehicle =>
