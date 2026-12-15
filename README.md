@@ -39,6 +39,9 @@ This workspace contains a React + TypeScript prototype for a Hyundai USA website
 - `POST /api/search`: semantic vector search
 - `POST /api/search/sql`: structured SQL search by filters
 - `POST /api/agent/turn`: resolve a prompt into validated website actions plus a response
+- `GET /api/voice/config`: whether server speech is available
+- `POST /api/voice/transcribe`: raw audio body (`audio/webm`, `audio/mp4`, …, max 5 MB) → `{ ok, text }`
+- `POST /api/voice/speak`: `{ text }` (max 4,000 characters) → `audio/mpeg`
 
 ## Setup
 
@@ -125,7 +128,9 @@ See [.env.example](.env.example).
 - `PLANNER_PROVIDER`: `heuristic` or `openai` for the backend turn planner
 - `PLANNER_MODEL`: model name for the native tool-calling planner
 - `PLANNER_MAX_ITERATIONS`: max tool-calling loop iterations before the planner aborts
-- `OPENAI_API_KEY`: required only when `EMBEDDING_PROVIDER=openai`
+- `OPENAI_API_KEY`: required when `EMBEDDING_PROVIDER=openai` or `PLANNER_PROVIDER=openai`; also turns on server voice
+- `VOICE_ENABLED`: set `false` to turn server voice off (default on when `OPENAI_API_KEY` is set)
+- `VOICE_STT_MODEL`, `VOICE_TTS_MODEL`, `VOICE_TTS_VOICE`: speech-to-text model, text-to-speech model and voice (defaults `gpt-4o-mini-transcribe`, `gpt-4o-mini-tts`, `alloy`)
 - `OFFERS_ZIPS`: scraper only; comma-separated ZIP codes whose regional offers are scraped (default `92708`)
 - `SCRAPER_MIN_VEHICLES`, `SCRAPER_MIN_OFFERS`: scraper safety thresholds (defaults 10 and 1)
 - `LOG_LEVEL`: scraper log level (`debug`, `info`, `warn`, `error`)
@@ -221,11 +226,28 @@ Offer formatting and ranking live in [shared/offers.ts](shared/offers.ts) and ar
 
 ### Guided "quick questions" search
 
-Prompts like "Guide me – recommend the best SUVs under $50,000", "help me choose" or "which SUV should I buy?" start a guided flow in the chat instead of a planner turn ([server/agent/guide.ts](server/agent/guide.ts), card in [src/components/GuideCard.tsx](src/components/GuideCard.tsx)).
+Prompts like "Guide me – recommend the best SUVs under $50,000", "suggest me some vehicles", "help me choose" or "which SUV should I buy?" start a guided flow in the chat instead of a planner turn ([server/agent/guide.ts](server/agent/guide.ts), card in [src/components/GuideCard.tsx](src/components/GuideCard.tsx)).
 
 - Questions: vehicle type → budget → seats → fuel type (pick up to 3, or **Help me decide**: charging outlet → daily commute → recommended fuel types pre-ticked) → what matters most. Anything already in the prompt is skipped, and only options that still match at least one vehicle are shown.
-- Every answer returns a validated `update_vehicle_filters` action, so the grid narrows next to the chat with the live match count. The final step narrows the grid to just the recommended vehicle and shows follow-up chips.
+- The budget question is a slider from the cheapest to the most expensive model in the catalog (the lower end is fixed); **Show vehicles** applies the maximum, **No limit** skips it.
+- Every answer returns a validated `update_vehicle_filters` action, so the grid narrows next to the chat with the live match count. The grid shows every vehicle when the flow starts; the final step narrows it to just the recommended vehicle, describes it (price, seats, power, efficiency, drivetrain, SmartSense count, current offer) and shows follow-up chips.
 - **Back** drops the last answer and **Cancel** closes the card. The flow is stateless: the client sends the answers so far to `POST /api/agent/guide`.
+
+### Voice chat
+
+The mic in the chat composer turns speech into a normal chat turn, and the answer is read aloud.
+
+1. Tap the mic and speak. Recording stops after **2 seconds of silence**, on a second tap, or at 30 seconds; Esc cancels ([src/lib/voice/useVoiceRecorder.ts](src/lib/voice/useVoiceRecorder.ts)).
+2. The audio goes to `POST /api/voice/transcribe` (OpenAI `gpt-4o-mini-transcribe`, primed with Hyundai model names). Audio is never stored; only the transcript becomes a chat message, marked with a small mic.
+3. The transcript is sent to `POST /api/agent/turn` with `input_source: { type: 'voice' }` and planned exactly like typed text, so the page updates the same way.
+4. The reply is shortened for speech by [shared/spokenText.ts](shared/spokenText.ts) (no lists, "TUCSON" → "Tucson", "hp" → "horsepower", top match summarised) and played via `POST /api/voice/speak` (`gpt-4o-mini-tts`).
+5. A guided search started by voice ("guide me") reads each question with its options aloud, and the answer can be spoken ("an SUV", "about 35,000 dollars" (any spoken amount becomes the maximum price), "hybrid and electric", "go back", "cancel"); see [shared/guideVoice.ts](shared/guideVoice.ts). Tapped answers are followed by the next question read aloud too.
+
+**Voice mode.** Tapping the mic switches the panel to a voice-only view, like the Hyundai site: the transcript and typing area are hidden, the last thing said is shown above a large animated wave that follows your voice while listening and the assistant's voice while it speaks ([src/components/VoiceWave.tsx](src/components/VoiceWave.tsx)), and a small wave with the status replaces the text box. After each spoken reply the mic opens again by itself, so the conversation continues hands-free. **Stop** under the wave cuts a reply short and hands the turn back to you. If a recording has no clear speech, the assistant says "I'm sorry, I didn't understand that. Could you repeat your question?" and listens once more; after a second miss it says so and waits for a tap on the mic. Clicks and short noises never count as speech (about 0.3 s of voice is needed), and transcripts that are really silence (the model echoing its vocabulary hint, or stock phrases like "Thanks for watching") are rejected by the server. The chat icon in the header leaves voice mode and shows the full transcript.
+
+Replies are only spoken for spoken questions; **Listen** under any reply reads it aloud on demand. Typing, a new question or the mic stops playback. Without server voice (no key, or `VOICE_ENABLED=false`) the browser's own speech recognition (Chrome/Edge) and voice are used. The microphone needs HTTPS or `localhost`. The voice endpoints are limited to 30 requests per minute per client. `npm run server` starts Node with `--use-system-ca` so calls to OpenAI work on networks that inspect HTTPS with their own certificate; without it every voice request fails with `fetch failed`.
+
+Questions the assistant can't map to Hyundai content or a site action (typed or spoken) get "I don't know how to answer that. Can you try asking it in a different way?" with starter suggestions, and the page is left unchanged (intent `unanswerable`).
 
 ## Retrieval behavior
 

@@ -10,6 +10,7 @@ import type { SessionEvent } from '../shared/sessionEvents.js'
 import { getVehicleById } from './agent/catalog.js'
 import { isGuideRequest, runGuide, sanitizeGuideState, startGuide, type GuideResult } from './agent/guide.js'
 import { buildSmallTalkResponse, detectSmallTalk } from './agent/smallTalk.js'
+import { createVoiceRouter } from './voice/routes.js'
 import { repairUiAction, validateUiAction } from './agent/validation.js'
 import { ensureFreshCatalog, getCatalogStatus, getCatalogVehicles, startCatalogRefresh, toPublicVehicle } from './catalogStore.js'
 import { getCachedHeroSlides, toInAppHref } from './heroSlides.js'
@@ -248,6 +249,7 @@ export const createApp = () => {
   }))
 
   app.use('/api/auth', authRouter)
+  app.use('/api/voice', createVoiceRouter())
 
   app.post('/api/admin/ingest/vehicles', asyncRoute(async (_request, response) => {
     response.json(await ingestVehicleCatalog())

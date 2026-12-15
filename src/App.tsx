@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Car, CarFront, Compass, Gauge, MessageCircle, Mic, Rocket, X, Zap, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, Car, CarFront, Compass, Gauge, MessageCircle, MessageSquareText, Mic, Rocket, Square, Volume2, X, Zap, type LucideIcon } from 'lucide-react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
 import hyundaiHeaderLogo from './assets/fifa-logo-hyundai.png'
@@ -8,6 +8,15 @@ import { ProfileMenu } from './components/ProfileMenu'
 import { PromptSuggestions } from './components/PromptSuggestions'
 import { GuideCard } from './components/GuideCard'
 import { WelcomePopup } from './components/WelcomePopup'
+import { VoiceButton, type VoiceButtonHandle, type VoiceInputMode, type VoiceInputStatus } from './components/VoiceButton'
+import { VoiceWave, type VoiceWaveMode } from './components/VoiceWave'
+import { isBrowserRecognitionSupported, isBrowserSynthesisSupported } from './lib/voice/browserSpeech'
+import { isRecordingSupported } from './lib/voice/useVoiceRecorder'
+import { useSpeechPlayback } from './lib/voice/useSpeechPlayback'
+import { fetchVoiceConfig } from './lib/voice/voiceApi'
+import { buildSpokenReply } from '../shared/spokenText'
+import { matchGuideAnswer, spokenGuideStep } from '../shared/guideVoice'
+import { VOICE_NOT_UNDERSTOOD, type VoiceConfigResponse } from '../shared/voice'
 import {
   categories,
   chatIntro,
@@ -31,6 +40,7 @@ import { buildAssistantReplyContent, formatVehicleSuggestionReply } from './lib/
 import { canOpenComparison, toggleComparisonSelection } from './lib/comparisonSelection'
 import {
   applyUiAction,
+  closeComparisonUnlessComparing,
   browseRoutePaths,
   buildInitialUiStateFromPathname,
   deriveVisibleVehicles,
@@ -84,6 +94,13 @@ const HYUNDAI_HERO_POSTER =
 const SHOW_USAGE_DEBUG = import.meta.env.VITE_SHOW_USAGE_DEBUG === 'true'
 // Starts the guided "quick questions" flow (server/agent/guide.ts matches "guide me").
 const GUIDE_ME_PROMPT = 'Guide me to the right Hyundai'
+
+const MAX_VOICE_MISSES = 2
+const AUTO_LISTEN_DELAY_MS = 350
+const VOICE_TAP_TO_SPEAK = "I still couldn't hear you. Tap the mic whenever you're ready to talk."
+
+let messageIdCounter = 0
+const nextMessageId = () => `msg-${Date.now().toString(36)}-${(messageIdCounter += 1)}`
 
 const categoryIcons: Partial<Record<string, LucideIcon>> = {
   'Hybrid and EV': Zap,
@@ -522,6 +539,40 @@ function App() {
   const [activeSpecView, setActiveSpecView] = useState<ActiveSpecView | null>(null)
   // Rows to highlight in the comparison view, tied to the vehicles they were asked about.
   const [comparisonFocus, setComparisonFocus] = useState<ActiveSpecView | null>(null)
+  // Voice: server availability, mic status, mute preference and the reply being read aloud.
+  const [voiceConfig, setVoiceConfig] = useState<VoiceConfigResponse | null>(null)
+  const [voiceStatus, setVoiceStatus] = useState<VoiceInputStatus>('idle')
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  // Voice mode: the chat transcript is hidden and the assistant talks back and forth.
+  const [isVoiceMode, setIsVoiceMode] = useState(false)
+  const isVoiceModeRef = useRef(false)
+  const voiceButtonRef = useRef<VoiceButtonHandle | null>(null)
+  // Consecutive recordings with no clear speech: one automatic retry, then the user taps the mic.
+  const voiceMissesRef = useRef(0)
+  // True while the mic was opened by the conversation itself rather than a tap.
+  const autoListenRef = useRef(false)
+  const { playback, speak, stop: stopSpeaking } = useSpeechPlayback({
+    serverVoice: voiceConfig?.enabled === true,
+    // In voice mode the conversation continues: listen again once a reply has been spoken.
+    // The short pause keeps the end of the reply (speaker echo) out of the next recording.
+    onFinished: () => {
+      if (!isVoiceModeRef.current || voiceMissesRef.current >= MAX_VOICE_MISSES) return
+      globalThis.window.setTimeout(() => {
+        if (!isVoiceModeRef.current) return
+        autoListenRef.current = true
+        voiceButtonRef.current?.startListening()
+      }, AUTO_LISTEN_DELAY_MS)
+    },
+  })
+  const voiceInputMode: VoiceInputMode =
+    voiceConfig === null
+      ? 'unavailable'
+      : voiceConfig.enabled && isRecordingSupported()
+        ? 'server'
+        : isBrowserRecognitionSupported()
+          ? 'browser'
+          : 'unavailable'
+  const canReadAloud = voiceConfig?.enabled === true || isBrowserSynthesisSupported()
   const [lastActions, setLastActions] = useState<UIAction[]>([])
   const [input, setInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -550,6 +601,8 @@ function App() {
   const suppressWelcomePopupRef = useRef(Boolean(initialPendingResume) || readSuppressBootstrapHistory())
   const manualSyncTimeoutRef = useRef<number | null>(null)
   const pendingSyncRequestRef = useRef<SyncStateRequest | null>(null)
+  // True while the user is talking to the assistant by voice (the last question was spoken).
+  const voiceConversationRef = useRef(false)
   // Last lineup/grid state, restored by "Back to lineup" on a vehicle detail page.
   const lastBrowseUiStateRef = useRef<UIState | null>(null)
   // Set when the UI state was restored locally, so a late bootstrap response does not overwrite it.
@@ -565,7 +618,15 @@ function App() {
   useEffect(() => {
     void loadVehicleCatalog()
     void loadHeroSlides()
+    void fetchVoiceConfig().then(setVoiceConfig)
   }, [])
+
+  // Voice errors ("didn't catch that") clear themselves after a few seconds.
+  useEffect(() => {
+    if (!voiceError) return undefined
+    const timer = globalThis.window.setTimeout(() => setVoiceError(null), 6000)
+    return () => globalThis.window.clearTimeout(timer)
+  }, [voiceError])
 
   // Any filter (including seats, drivetrain or a safety feature) switches from the landing hero to the grid.
   const isHomeView = uiState.current_page === '/us/en' && !hasActiveFilters(uiState.active_filters)
@@ -671,6 +732,7 @@ function App() {
 
     if (uiAction?.type !== 'compare_vehicles') {
       setComparisonMessage(null)
+      setComparisonFocus(null)
     }
 
     if (uiAction?.type === 'compare_vehicles') {
@@ -697,7 +759,7 @@ function App() {
       logSessionEvent(makeBuildAndPriceStartedEvent())
     }
 
-    const nextUiState = applyUiAction(uiStateRef.current, uiAction)
+    const nextUiState = closeComparisonUnlessComparing(applyUiAction(uiStateRef.current, uiAction), uiAction)
     const nextLastActions = buildLastActions(lastActionsRef.current, uiAction)
 
     uiStateRef.current = nextUiState
@@ -1167,11 +1229,20 @@ function App() {
   }, [comparisonVehicles, isDetailRoute, uiState, visibleVehicles])
 
   const collapseChat = () => {
+    stopSpeaking()
     if (messageListRef.current) {
       savedChatScrollRef.current = messageListRef.current.scrollTop
     }
 
     setIsChatCollapsed(true)
+  }
+
+  const handleReadAloud = (message: AgentMessage, key: string) => {
+    if (playback?.key === key) {
+      stopSpeaking()
+      return
+    }
+    void speak(buildSpokenReply(message.content), key)
   }
 
   const expandChat = () => {
@@ -1230,8 +1301,12 @@ function App() {
       return
     }
 
+    const isSpoken = inputSource.type === 'voice'
+    // Remembered so guide questions that follow are also read aloud.
+    voiceConversationRef.current = isSpoken
+    let guideToSpeak: GuideTurn | null = null
     const shouldTreatSubmitAsNewChat =
-      inputSource.type === 'free_text' &&
+      inputSource.type !== 'category_button' &&
       Boolean(sessionResume && !sessionResumeChoiceMadeRef.current)
     const sessionSummary =
       shouldTreatSubmitAsNewChat || !sessionResume || sessionResumeChoiceMadeRef.current
@@ -1255,7 +1330,9 @@ function App() {
     setIsSubmitting(true)
     setInput('')
     setGuide(null)
-    setMessages((current) => [...current, { role: 'user', content: question }])
+    stopSpeaking()
+    setVoiceError(null)
+    setMessages((current) => [...current, { role: 'user', content: question, ...(isSpoken ? { inputMode: 'voice' as const } : {}) }])
 
     let content = ''
     let nextAction: UIAction | null = null
@@ -1303,6 +1380,7 @@ function App() {
           })
       if (response.guide?.step) {
         setGuide(response.guide)
+        guideToSpeak = response.guide
       }
       const highlightedSpecs = response.highlighted_specs ?? []
       if (nextAction?.type === 'compare_vehicles') {
@@ -1366,10 +1444,57 @@ function App() {
     }
 
     logSessionEvent(makeChatEvent('assistant', content))
-    setMessages((current) => [...current, { role: 'assistant', content, usage: responseUsage }])
+    const assistantMessageId = nextMessageId()
+    setMessages((current) => [...current, { id: assistantMessageId, role: 'assistant', content, usage: responseUsage }])
+    // The page updates first (same as typed questions); spoken questions also get a spoken answer.
     dispatchAssistantAction(nextAction)
     setIsSubmitting(false)
+    if (isSpoken) {
+      const spokenStep = guideToSpeak?.step ? spokenGuideStep(guideToSpeak.step) : ''
+      void speak([buildSpokenReply(content), spokenStep].filter(Boolean).join(' '), assistantMessageId)
+    }
   }
+
+  const handleVoiceStart = useCallback(() => {
+    // A tap on the mic starts a fresh attempt; automatic re-listening keeps counting misses.
+    if (!autoListenRef.current) voiceMissesRef.current = 0
+    autoListenRef.current = false
+    stopSpeaking()
+    setVoiceError(null)
+    isVoiceModeRef.current = true
+    setIsVoiceMode(true)
+  }, [stopSpeaking])
+
+  const exitVoiceMode = () => {
+    isVoiceModeRef.current = false
+    voiceMissesRef.current = 0
+    setIsVoiceMode(false)
+    stopSpeaking()
+  }
+
+  /** Voice-mode Stop: cut the reply short and hand the turn back to the user. */
+  const interruptSpeaking = () => {
+    stopSpeaking()
+    voiceButtonRef.current?.startListening()
+  }
+
+  const voiceModePhase: VoiceWaveMode =
+    voiceStatus === 'listening'
+      ? 'listening'
+      : playback?.phase === 'playing'
+        ? 'speaking'
+        : voiceStatus === 'transcribing' || isSubmitting || playback?.phase === 'loading'
+          ? 'thinking'
+          : 'idle'
+  const voiceModeLabel =
+    voiceModePhase === 'listening'
+      ? 'Listening'
+      : voiceModePhase === 'speaking'
+        ? 'Speaking'
+        : voiceModePhase === 'thinking'
+          ? 'Thinking'
+          : voiceError ?? 'Tap the mic to speak'
+  const lastSpokenUtterance = [...messages].reverse().find((message) => message.role === 'user' && message.inputMode === 'voice')?.content
 
   const runGuideStep = async (state: GuideState) => {
     if (isSubmitting) {
@@ -1390,14 +1515,18 @@ function App() {
         }
       }
       dispatchAssistantAction(response.ui_action)
+      const readAloud = voiceConversationRef.current
       if (response.guide?.step) {
         setGuide(response.guide)
+        if (readAloud) void speak(spokenGuideStep(response.guide.step), 'guide-step')
       } else {
         // Finished: the recommendation becomes a normal chat message with follow-up chips.
         setGuide(null)
         logSessionEvent(makeChatEvent('assistant', response.response))
-        setMessages((current) => [...current, { role: 'assistant', content: response.response, usage: null }])
+        const messageId = nextMessageId()
+        setMessages((current) => [...current, { id: messageId, role: 'assistant', content: response.response, usage: null }])
         setFollowUpSuggestions(response.suggestions.length > 0 ? response.suggestions : quickPrompts)
+        if (readAloud) void speak(buildSpokenReply(response.response), messageId)
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Guide request failed'
@@ -1429,13 +1558,68 @@ function App() {
   }
 
   const handleGuideCancel = () => {
+    const content = 'No problem. Ask me anything, or say "Guide me" to start the quick questions again.'
+    const messageId = nextMessageId()
     setGuide(null)
     setFollowUpSuggestions(quickPrompts)
-    setMessages((current) => [
-      ...current,
-      { role: 'assistant', content: 'No problem. Ask me anything, or say "Guide me" to start the quick questions again.', usage: null },
-    ])
+    setMessages((current) => [...current, { id: messageId, role: 'assistant', content, usage: null }])
+    if (voiceConversationRef.current) void speak(content, messageId)
   }
+
+  /** Spoken input: answers the open guide question if there is one, otherwise a normal chat turn. */
+  const handleVoiceInput = (text: string) => {
+    const step = guide?.step
+    if (!step) {
+      void submitPrompt(text, { type: 'voice' })
+      return
+    }
+
+    voiceConversationRef.current = true
+    stopSpeaking()
+    setVoiceError(null)
+    setMessages((current) => [...current, { role: 'user', content: text, inputMode: 'voice' }])
+    const intent = matchGuideAnswer(text, step)
+    if (intent?.kind === 'back') {
+      handleGuideBack()
+    } else if (intent?.kind === 'cancel') {
+      handleGuideCancel()
+    } else if (intent?.kind === 'answer') {
+      const labels = intent.values.map((value) => step.options.find((option) => option.value === value)?.label ?? value)
+      handleGuideAnswer(intent.values, labels)
+    } else {
+      setVoiceError("That didn't match an option. Say one of the choices, or tap it.")
+      void speak(`Sorry, I didn't catch that. ${spokenGuideStep({ ...step, intro: '' })}`, 'guide-step')
+    }
+  }
+  // The transcript arrives after an async request, so the stable callback always uses the latest handler.
+  const voiceInputRef = useRef(handleVoiceInput)
+  useLayoutEffect(() => {
+    voiceInputRef.current = handleVoiceInput
+  })
+  const handleVoiceTranscript = useCallback((text: string) => {
+    voiceMissesRef.current = 0
+    voiceInputRef.current(text)
+  }, [])
+
+  // Unclear recordings get a spoken "please repeat", not just a line of text.
+  const handleVoiceErrorLatest = (message: string) => {
+    if (message !== VOICE_NOT_UNDERSTOOD) {
+      setVoiceError(message)
+      return
+    }
+    voiceMissesRef.current += 1
+    // First miss: ask again and listen once more. Second miss: stop and leave it to the mic.
+    const reply = voiceMissesRef.current >= MAX_VOICE_MISSES ? VOICE_TAP_TO_SPEAK : VOICE_NOT_UNDERSTOOD
+    setVoiceError(voiceMissesRef.current >= MAX_VOICE_MISSES ? 'Tap the mic to speak' : reply)
+    void speak(reply, 'voice-not-understood')
+  }
+  const voiceErrorRef = useRef(handleVoiceErrorLatest)
+  useLayoutEffect(() => {
+    voiceErrorRef.current = handleVoiceErrorLatest
+  })
+  const handleVoiceError = useCallback((message: string) => {
+    voiceErrorRef.current(message)
+  }, [])
 
   const handleAuthResolved = async (resumeData: SessionResumeData | null, options: AuthResolvedOptions = {}) => {
     const nextSessionResume = resumeData?.withinTtl ? resumeData : null
@@ -1695,7 +1879,10 @@ function App() {
           </Routes>
         </section>
 
-        <aside className={`chat-panel ${isChatCollapsed ? 'collapsed' : 'expanded'}`} aria-label="HeyHyundai chatbot clone">
+        <aside
+          className={`chat-panel ${isChatCollapsed ? 'collapsed' : 'expanded'} ${isVoiceMode ? 'chat-panel--voice' : ''}`}
+          aria-label="HeyHyundai chatbot clone"
+        >
           <div className="chat-header">
             <div className="chat-header__identity">
               <span className="chat-avatar chat-avatar--header" aria-hidden="true">
@@ -1703,18 +1890,61 @@ function App() {
               </span>
               <div className="chat-header__titles">
                 <h2>Ask HeyHyundai</h2>
-                <p className="chat-header__status">
-                  <span className={`chat-status-dot ${apiStatus.state === 'offline' ? 'is-offline' : ''}`} aria-hidden="true" />
-                  {isSubmitting ? 'Typing…' : apiStatus.state === 'offline' ? 'Limited mode' : 'Hyundai virtual assistant'}
+                <p className="chat-header__status" role="status">
+                  <span className={`chat-status-dot ${apiStatus.state === 'offline' ? 'is-offline' : ''} ${voiceStatus === 'listening' ? 'is-listening' : ''}`} aria-hidden="true" />
+                  {voiceStatus === 'listening'
+                    ? 'Listening…'
+                    : voiceStatus === 'transcribing'
+                      ? 'Transcribing…'
+                      : isSubmitting
+                        ? 'Typing…'
+                        : playback
+                          ? 'Speaking…'
+                          : apiStatus.state === 'offline'
+                            ? 'Limited mode'
+                            : 'Hyundai virtual assistant'}
                 </p>
               </div>
             </div>
-            <button type="button" className="chat-close" onClick={collapseChat} aria-label="Collapse chatbot">
-              <X size={18} strokeWidth={2} />
-            </button>
+            <div className="chat-header__actions">
+              {isVoiceMode ? (
+                <button
+                  type="button"
+                  className="chat-header__icon-button"
+                  onClick={exitVoiceMode}
+                  aria-label="Show the chat"
+                  title="Show the chat"
+                >
+                  <MessageSquareText size={18} strokeWidth={2} />
+                </button>
+              ) : null}
+              <button type="button" className="chat-close" onClick={collapseChat} aria-label="Collapse chatbot">
+                <X size={18} strokeWidth={2} />
+              </button>
+            </div>
           </div>
 
           {apiStatus.state === 'offline' ? <p className="chat-note">{apiStatus.message}</p> : null}
+
+          {isVoiceMode ? (
+            <section className="voice-stage" aria-label="Voice conversation">
+              {lastSpokenUtterance ? (
+                <p className="voice-stage__utterance" key={lastSpokenUtterance}>
+                  {lastSpokenUtterance}
+                </p>
+              ) : (
+                <p className="voice-stage__hint">Ask about models, prices, offers, or say "Guide me".</p>
+              )}
+              <VoiceWave mode={voiceModePhase} className="voice-stage__wave" />
+              <div className="voice-stage__controls">
+                {playback ? (
+                  <button type="button" className="voice-stage__stop" onClick={interruptSpeaking}>
+                    Stop
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
 
           <div className="message-list" ref={messageListRef} aria-live="polite">
             {sessionResume ? (
@@ -1731,8 +1961,30 @@ function App() {
                     <div
                       className={`message ${message.role} message-animate ${index === 0 && message.role === 'assistant' ? 'welcome-bubble' : ''}`}
                     >
+                      {message.inputMode === 'voice' ? (
+                        <span className="message-voice-badge" title="Sent by voice">
+                          <Mic size={11} strokeWidth={2.4} aria-hidden="true" />
+                          <span className="visually-hidden">Sent by voice: </span>
+                        </span>
+                      ) : null}
                       {message.content}
                     </div>
+                    {message.role === 'assistant' && index > 0 && canReadAloud ? (() => {
+                      const key = message.id ?? `message-${index}`
+                      const isActive = playback?.key === key
+                      return (
+                        <button
+                          type="button"
+                          className={`message-read-aloud ${isActive ? 'is-active' : ''}`}
+                          onClick={() => handleReadAloud(message, key)}
+                          aria-label={isActive ? 'Stop reading aloud' : 'Read aloud'}
+                          title={isActive ? 'Stop reading aloud' : 'Read aloud'}
+                        >
+                          {isActive ? <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" /> : <Volume2 size={13} strokeWidth={2.2} aria-hidden="true" />}
+                          <span>{isActive ? (playback?.phase === 'loading' ? 'Preparing…' : 'Stop') : 'Listen'}</span>
+                        </button>
+                      )
+                    })() : null}
                     {SHOW_USAGE_DEBUG && message.role === 'assistant' ? (
                       <details className="usage-disclosure">
                         <summary>Token usage</summary>
@@ -1806,23 +2058,46 @@ function App() {
             <PromptSuggestions prompts={followUpSuggestions} onSelect={(prompt) => void submitPrompt(prompt)} />
           )}
 
+          {voiceError ? (
+            <p className="voice-error" role="alert">
+              {voiceError}
+            </p>
+          ) : null}
+
           <label className="composer" htmlFor="chat-input">
             <div className="composer-shell">
-              <button type="button" className="composer-mic" aria-label="Voice input" tabIndex={0}>
-                <Mic size={16} strokeWidth={2} />
-              </button>
+              <VoiceButton
+                ref={voiceButtonRef}
+                showInlineWave={!isVoiceMode}
+                mode={voiceInputMode}
+                disabled={isSubmitting || bootstrapStatus !== 'ready'}
+                onStart={handleVoiceStart}
+                onStatusChange={setVoiceStatus}
+                onTranscript={handleVoiceTranscript}
+                onError={handleVoiceError}
+              />
+              {isVoiceMode ? (
+                <div className="voice-bar" role="status" aria-live="polite">
+                  <span className={`voice-bar__label voice-bar__label--${voiceModePhase}`}>{voiceModeLabel}</span>
+                  <VoiceWave mode={voiceModePhase} compact className="voice-bar__wave" />
+                </div>
+              ) : (
+              <>
               <textarea
                 id="chat-input"
                 rows={1}
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={(event) => {
+                  setInput(event.target.value)
+                  if (playback) stopSpeaking()
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault()
                     void submitPrompt(input)
                   }
                 }}
-                placeholder="Chat with HeyHyundai"
+                placeholder={voiceStatus === 'listening' ? 'Listening… pause to send' : voiceStatus === 'transcribing' ? 'Transcribing…' : 'Chat with HeyHyundai'}
                 aria-label="Chat with HeyHyundai"
               />
               <button
@@ -1834,6 +2109,8 @@ function App() {
               >
                 <ArrowUp size={16} strokeWidth={2.4} />
               </button>
+              </>
+              )}
             </div>
           </label>
         </aside>

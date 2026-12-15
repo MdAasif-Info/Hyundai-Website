@@ -1,4 +1,12 @@
-import type { AgentTurnRequest, AgentTurnResponse, FilterState, UIAction, UIState } from '../../shared/agent.js'
+import {
+  UNANSWERABLE_INTENT,
+  UNANSWERABLE_RESPONSE,
+  type AgentTurnRequest,
+  type AgentTurnResponse,
+  type FilterState,
+  type UIAction,
+  type UIState,
+} from '../../shared/agent.js'
 import type { VehicleSpecKey } from '../../shared/vehicleSpecs.js'
 import {
   detectCategory,
@@ -27,6 +35,7 @@ import {
 import { getCatalogVehicle } from '../catalogStore.js'
 import { buildFollowUpSuggestions, resolveSuggestionContext } from './followUpSuggestions.js'
 import { finalizeAgentTurnResponse } from './finalizeTurnResponse.js'
+import { SMALL_TALK_STARTER_PROMPTS } from './smallTalk.js'
 import { getAvailableTools, getVisibleComponentCapabilities } from './registry.js'
 import { repairUiAction, validateUiAction } from './validation.js'
 import { searchOffersSql, searchVehicles, searchVehiclesSql } from '../storage.js'
@@ -196,6 +205,13 @@ const planComparison = (context: PlanningContext) => {
   }
 }
 
+const SORT_LABELS: Record<string, string> = {
+  'price-asc': 'price, lowest first',
+  'price-desc': 'price, highest first',
+  name: 'name',
+  featured: 'featured order',
+}
+
 const planSort = (context: PlanningContext) => {
   if (!context.sortOption || !canUse(context.availableTools, 'sort_vehicles')) {
     return null
@@ -204,7 +220,7 @@ const planSort = (context: PlanningContext) => {
   return {
     intent: { type: 'sort_vehicles', query: context.sortOption },
     uiAction: { type: 'sort_vehicles', option: context.sortOption } as const,
-    responseText: `Sorting the current vehicle grid by ${context.sortOption}.`,
+    responseText: `Sorting the current vehicle grid by ${SORT_LABELS[context.sortOption] ?? context.sortOption}.`,
   }
 }
 
@@ -493,9 +509,10 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
     sortOption: detectSortOption(prompt),
   }
 
-  let intent: AgentTurnResponse['intent'] = { type: 'respond', query: prompt }
+  // Nothing matched: say so plainly, without changing the page or listing unrelated cars.
+  let intent: AgentTurnResponse['intent'] = { type: UNANSWERABLE_INTENT, query: prompt }
   let uiAction: UIAction | null = null
-  let responseText = 'I could not map that to a site action yet.'
+  let responseText = UNANSWERABLE_RESPONSE
   let highlightedSpecs: VehicleSpecKey[] | undefined
 
   const plannedAction =
@@ -524,7 +541,11 @@ export const executeHeuristicAgentTurn = async (request: AgentTurnRequest): Prom
   })
   // Offer answers come with offer-specific chips; everything else uses the general builder.
   const plannedSuggestions = plannedAction && 'suggestions' in plannedAction ? plannedAction.suggestions : undefined
-  const suggestions = plannedSuggestions && plannedSuggestions.length >= 2 ? plannedSuggestions : buildFollowUpSuggestions(suggestionContext)
+  const suggestions = !plannedAction
+    ? SMALL_TALK_STARTER_PROMPTS
+    : plannedSuggestions && plannedSuggestions.length >= 2
+      ? plannedSuggestions
+      : buildFollowUpSuggestions(suggestionContext)
 
   const result = withValidation(uiAction, normalizedRequest, responseText, suggestions, heuristicUsage, intent, toolsCalled, retrieval, highlightedSpecs)
 

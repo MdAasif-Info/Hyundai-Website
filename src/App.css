@@ -1666,6 +1666,13 @@
   max-height: var(--hero-stage-height);
 }
 
+/* Lineup, detail and comparison pages: the chat runs the full height of the page panel
+   (capped at the viewport), so both panels end on the same line in chat and voice mode. */
+.layout:not(.layout--home) .chat-panel.expanded,
+.layout:not(.layout--home) .experience-panel {
+  align-self: stretch;
+}
+
 .chat-panel.collapsed {
   display: none;
 }
@@ -5316,4 +5323,415 @@
 .faq-accordion__chevron {
   width: 0.9rem;
   height: 0.9rem;
+}
+
+/* ==========================================================================
+   Voice: mic states, live level ring, mute toggle, read-aloud and errors.
+   ========================================================================== */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chat-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.chat-header__icon-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.2rem;
+  border: 0;
+  background: transparent;
+  color: #9fb2c6;
+  cursor: pointer;
+  transition: color var(--ease-premium), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-header__icon-button:hover {
+  color: #ffffff;
+  transform: scale(1.12);
+}
+
+.chat-status-dot.is-listening {
+  background: #39a6ff;
+}
+
+/* Mic button: idle, listening (live waveform that follows the voice), transcribing. */
+.composer .voice-button {
+  position: relative;
+  isolation: isolate;
+}
+
+.composer .voice-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.composer .voice-button--listening,
+.composer .voice-button--listening:hover {
+  background: linear-gradient(135deg, #1d74ff, #39a6ff);
+  color: #ffffff;
+  box-shadow: 0 0 0 calc(2px + var(--voice-level, 0) * 6px) rgba(57, 166, 255, 0.22);
+  transition: box-shadow 90ms linear;
+}
+
+.voice-wave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 16px;
+}
+
+.voice-wave__bar {
+  width: 2.5px;
+  height: calc(3px + var(--bar-band, 0) * 13px);
+  border-radius: 2px;
+  background: currentColor;
+  transition: height 90ms ease-out;
+}
+
+/* Browser speech recognition gives no levels, so the bars move on their own. */
+.voice-wave--idle-motion .voice-wave__bar {
+  animation: voice-wave-idle 1s ease-in-out infinite;
+}
+
+.voice-wave--idle-motion .voice-wave__bar:nth-child(2) { animation-delay: 0.15s; }
+.voice-wave--idle-motion .voice-wave__bar:nth-child(3) { animation-delay: 0.3s; }
+.voice-wave--idle-motion .voice-wave__bar:nth-child(4) { animation-delay: 0.45s; }
+.voice-wave--idle-motion .voice-wave__bar:nth-child(5) { animation-delay: 0.6s; }
+
+@keyframes voice-wave-idle {
+  0%,
+  100% {
+    height: 4px;
+  }
+
+  50% {
+    height: 14px;
+  }
+}
+.composer .voice-button--transcribing {
+  opacity: 1;
+  color: #6fc8ff;
+}
+
+.voice-button__spinner {
+  animation: voice-spin 0.9s linear infinite;
+}
+
+/* Small mic in a message that was spoken. */
+.message-voice-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.35rem;
+  vertical-align: -0.05em;
+  opacity: 0.85;
+}
+
+/* "Listen" under assistant replies: quiet until the message is hovered or focused. */
+.message-read-aloud {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: fit-content;
+  padding: 0.1rem 0.15rem;
+  border: 0;
+  background: transparent;
+  color: #8fa3b8;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 200ms ease, color 200ms ease;
+}
+
+.message-stack:hover .message-read-aloud,
+.message-read-aloud:focus-visible,
+.message-read-aloud.is-active {
+  opacity: 1;
+}
+
+.message-read-aloud:hover,
+.message-read-aloud.is-active {
+  color: #6fc8ff;
+}
+
+.voice-error {
+  margin: 0;
+  padding: 0.45rem 0.65rem;
+  border-left: 2px solid #f5b54a;
+  background: rgba(245, 181, 74, 0.08);
+  color: #f3d9a8;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  animation: chat-suggestion-in 260ms ease both;
+}
+
+@keyframes voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (hover: none) {
+  .message-read-aloud {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-wave--idle-motion .voice-wave__bar,
+  .voice-button__spinner,
+  .voice-error {
+    animation: none;
+  }
+}
+
+/* Guide budget: price slider (lower end fixed at the cheapest model). */
+.guide-range {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.guide-range__value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  color: #b9c9da;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-range__value strong {
+  color: #ffffff;
+  font-size: 1.05rem;
+}
+
+.guide-range__slider {
+  width: 100%;
+  height: 1.4rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.guide-range__slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #39a6ff var(--range-fill, 100%), rgba(255, 255, 255, 0.18) var(--range-fill, 100%));
+}
+
+.guide-range__slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.guide-range__slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #39a6ff;
+}
+
+.guide-range__slider::-webkit-slider-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: calc(-0.525rem + 2px);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #1d74ff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 160ms ease;
+}
+
+.guide-range__slider::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #1d74ff;
+}
+
+.guide-range__slider:hover::-webkit-slider-thumb,
+.guide-range__slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.guide-range__limits {
+  display: flex;
+  justify-content: space-between;
+  color: #7f93a8;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Voice mode: the transcript is hidden; a deep-blue stage shows the last thing
+   the user said and flowing lines that follow the voice. The composer shows
+   the mic, the status and a compact waveform instead of the text field.
+   ========================================================================== */
+
+.chat-panel.chat-panel--voice {
+  background:
+    radial-gradient(120% 60% at 50% 48%, rgba(29, 116, 255, 0.32), transparent 70%),
+    linear-gradient(180deg, #0b3a6b 0%, #082c55 50%, #051a33 100%);
+  border-color: rgba(111, 200, 255, 0.18);
+  transition: background 400ms ease;
+}
+
+.chat-panel--voice .message-list,
+.chat-panel--voice .suggestions-block,
+.chat-panel--voice .voice-error,
+.chat-panel--voice .guide-card {
+  display: none;
+}
+
+.chat-panel--voice .chat-header {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.voice-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.4rem;
+  min-height: 14rem;
+  animation: chat-panel-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.voice-stage__utterance,
+.voice-stage__hint {
+  align-self: flex-start;
+  max-width: 92%;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  backdrop-filter: blur(6px);
+  animation: chat-message-in-left 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.voice-stage__hint {
+  align-self: center;
+  background: transparent;
+  color: #b9d3ee;
+  text-align: center;
+}
+
+/* The big wave runs edge to edge across the panel. */
+.voice-stage__wave {
+  display: block;
+  width: calc(100% + 1.9rem);
+  height: 9rem;
+  margin: 0 -0.95rem;
+}
+
+/* Fixed height so the wave doesn't jump when Stop appears and disappears. */
+.voice-stage__controls {
+  display: flex;
+  justify-content: center;
+  min-height: 2rem;
+}
+
+.voice-stage__stop {
+  padding: 0.3rem 1.1rem;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  animation: voice-stage-in 200ms ease-out;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.voice-stage__stop:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.voice-stage__stop:focus-visible {
+  outline: 2px solid #7fd6ff;
+  outline-offset: 2px;
+}
+
+@keyframes voice-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-stage__stop {
+    animation: none;
+  }
+}
+
+.chat-panel--voice .composer-shell {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  height: 1.85rem;
+}
+
+.voice-bar__label {
+  flex: 0 0 auto;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.voice-bar__label--idle {
+  color: #b9d3ee;
+  font-weight: 500;
+}
+
+.voice-bar__wave {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Longer idle messages ("I didn't hear anything…") shrink instead of pushing the wave out. */
+.voice-bar__label--idle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -15,6 +15,9 @@ describe('isGuideRequest', () => {
     ['Guide Me - recommend me best suvs under $50,000', true],
     ['Can you help me choose a car?', true],
     ['Which SUV should I buy?', true],
+    ['Suggest me some vehicles', true],
+    ['can you suggest a car', true],
+    ['What car should I buy?', true],
     ['Show me SUVs under $40k', false],
     ['Compare Tucson and Santa Fe', false],
   ])('%s', (prompt, expected) => {
@@ -23,6 +26,36 @@ describe('isGuideRequest', () => {
 })
 
 describe('runGuide', () => {
+  it('asks for the budget as a price range and filters by the chosen maximum', () => {
+    const { guide } = startGuide('suggest me an SUV')
+    const step = guide.step!
+    const suvPrices = vehicles.filter((v) => v.collections.includes('SUVs') && v.msrp > 0).map((v) => v.msrp)
+
+    expect(step.questionId).toBe('budget')
+    expect(step.range).toEqual({ min: Math.min(...suvPrices), max: Math.max(...suvPrices), step: 500 })
+    expect(step.options).toEqual([{ value: 'any', label: 'No limit' }])
+
+    const next = runGuide(answer(guide.state, 'budget', ['32500']))
+    expect(next.uiAction).toMatchObject({ type: 'update_vehicle_filters', filters: { body_style: 'SUVs', price_max: 32_500 } })
+    expect(next.guide.match_count).toBe(suvPrices.filter((price) => price <= 32_500).length)
+  })
+
+  it('describes the recommended vehicle in the final answer', () => {
+    let state = startGuide('guide me to an SUV under $30,000').guide.state
+    for (let turn = 0; turn < 6; turn += 1) {
+      const result = runGuide(state)
+      if (!result.guide.step) {
+        const top = vehicles.find((v) => v.id === result.guide.top_vehicle_id)!
+        expect(result.response).toContain(`the ${top.year} ${top.model} is your best match.`)
+        expect(result.response).toContain(`starts at $${top.msrp.toLocaleString()}`)
+        return
+      }
+      const step = result.guide.step
+      state = answer(state, step.questionId, [step.options[0].value === 'help' ? step.options[1].value : step.options[0].value])
+    }
+    throw new Error('guide did not finish')
+  })
+
   it('starts from the prompt criteria, filters the grid and skips questions already answered', () => {
     const result = startGuide('Guide me: recommend the best SUVs under $50,000')
 

@@ -21,6 +21,11 @@ export type GuideStep = {
   preselected?: string[]
   /** "Learn about …" explainer the user can open without answering. */
   help?: { label: string; text: string }
+  /**
+   * Numeric answer instead of options (the budget): the chat shows a slider from `min`
+   * to `max`, voice takes a spoken amount. The answer value is the chosen maximum, e.g. "40000".
+   */
+  range?: { min: number; max: number; step: number }
 }
 
 export type GuideAnswer = { questionId: GuideQuestionId; values: string[] }

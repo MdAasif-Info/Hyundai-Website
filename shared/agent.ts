@@ -104,6 +104,10 @@ export type AgentMessage = {
   role: 'user' | 'assistant'
   content: string
   usage?: AgentUsage | null
+  /** Set on user messages that were spoken rather than typed (client-side only). */
+  inputMode?: 'voice'
+  /** Client-side id used to track which reply is being read aloud. */
+  id?: string
 }
 
 export type AgentIntent = {
@@ -116,6 +120,10 @@ export type AgentIntent = {
 
 /** Intent of a conversational reply ("hi", "thanks") that involves no vehicles. */
 export const SMALL_TALK_INTENT = 'small_talk'
+
+/** Intent of a question the assistant can't map to Hyundai content or a site action. */
+export const UNANSWERABLE_INTENT = 'unanswerable'
+export const UNANSWERABLE_RESPONSE = "I don't know how to answer that. Can you try asking it in a different way?"
 
 export type AgentValidation = {
   status: 'passed' | 'retried' | 'failed'
@@ -138,6 +146,10 @@ export type AgentUsage = {
 export type AgentTurnInputSource =
   | {
       type: 'free_text'
+    }
+  | {
+      /** A transcribed voice message; planned exactly like typed text. */
+      type: 'voice'
     }
   | {
       type: 'category_button'

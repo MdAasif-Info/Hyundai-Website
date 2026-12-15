@@ -135,6 +135,21 @@ export const deriveVisibleVehicles = (vehicles: Vehicle[], uiState: UIState) => 
   return sortVehicles(visible, uiState.sort_option)
 }
 
+// The comparison view belongs to the turn that opened it: any later assistant turn that is not
+// itself a comparison closes it (the selected comparison vehicles are kept).
+export const closeComparisonUnlessComparing = (uiState: UIState, action: UIAction | null): UIState => {
+  if (uiState.open_modal !== 'comparison' || action?.type === 'compare_vehicles') {
+    return uiState
+  }
+
+  return {
+    ...uiState,
+    open_modal: null,
+    current_component: uiState.current_component === 'ComparisonComponent' ? 'VehicleGrid' : uiState.current_component,
+    visible_components: uiState.visible_components.filter((component) => component !== 'ComparisonComponent'),
+  }
+}
+
 export const applyUiAction = (uiState: UIState, action: UIAction | null): UIState => {
   if (!action) {
     return uiState

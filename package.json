@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "npm run dev:full",
     "dev:web": "vite",
-    "server": "tsx --env-file=.env server/index.ts",
+    "server": "tsx --use-system-ca --env-file=.env server/index.ts",
     "ingest": "tsx --env-file=.env server/cli/ingest.ts",
     "scrape": "tsx scraper/index.ts",
     "scrape:dry-run": "tsx scraper/index.ts --dry-run",

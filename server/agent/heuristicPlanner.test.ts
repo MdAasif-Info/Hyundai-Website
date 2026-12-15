@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { vehicles } from '../../src/data/hyundaiData.ts'
-import type { AgentTurnRequest, UIState } from '../../shared/agent.js'
+import { UNANSWERABLE_INTENT, UNANSWERABLE_RESPONSE, type AgentTurnRequest, type UIState } from '../../shared/agent.js'
 import { executeHeuristicAgentTurn } from './heuristicPlanner.js'
 
 vi.mock('../storage.js', () => ({
@@ -378,6 +378,16 @@ describe('executeHeuristicAgentTurn', () => {
     }
   })
 
+  it('summarises the key differences when opening a plain comparison', async () => {
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'compare venue and kona' })
+
+    expect(response.ui_action).toEqual({ type: 'compare_vehicles', vehicle_ids: ['venue-2026', 'kona-2026'] })
+    expect(response.response).toMatch(/^Opening a comparison for VENUE and KONA\. Key differences: /)
+    expect(response.response).toMatch(/KONA has more horsepower \(\d+ hp vs \d+ hp\)/)
+    expect(response.response).toMatch(/VENUE has the lower starting price/)
+    expect(response.response).not.toContain('\n')
+  })
+
   it('opens a comparison with performance rows highlighted', async () => {
     const response = await executeHeuristicAgentTurn({
       ...baseRequest,
@@ -680,5 +690,16 @@ describe('executeHeuristicAgentTurn seats and drivetrain', () => {
     })
 
     expect(response.ui_action).toEqual({ type: 'update_vehicle_filters', filters: { drivetrain: 'AWD' } })
+  })
+})
+
+describe('executeHeuristicAgentTurn unanswerable questions', () => {
+  it('asks the user to rephrase instead of acting or listing cars', async () => {
+    const response = await executeHeuristicAgentTurn({ ...baseRequest, prompt: 'what is the capital of France' })
+
+    expect(response.intent.type).toBe(UNANSWERABLE_INTENT)
+    expect(response.response).toBe(UNANSWERABLE_RESPONSE)
+    expect(response.ui_action).toBeNull()
+    expect(response.suggestions?.length).toBeGreaterThan(0)
   })
 })

@@ -1,13 +1,34 @@
 import { describe, expect, it } from 'vitest'
+import type { UIAction } from '../../shared/agent'
 import { vehicles } from '../data/hyundaiData'
 import {
   applyUiAction,
+  closeComparisonUnlessComparing,
   buildInitialUiStateFromPathname,
   deriveVisibleVehicles,
   hasActiveFilters,
   HOME_ROUTE,
   initialUiState,
 } from './uiState'
+
+describe('closeComparisonUnlessComparing', () => {
+  const comparing = applyUiAction(initialUiState, { type: 'compare_vehicles', vehicle_ids: ['venue', 'kona'] })
+
+  it('closes an open comparison when the next turn is something else, keeping the selection', () => {
+    for (const action of [{ type: 'update_vehicle_filters', filters: { body_style: 'SUV' } } as const, null]) {
+      const next = closeComparisonUnlessComparing(applyUiAction(comparing, action), action)
+      expect(next.open_modal).toBeNull()
+      expect(next.current_component).toBe('VehicleGrid')
+      expect(next.visible_components).not.toContain('ComparisonComponent')
+      expect(next.comparison_vehicle_ids).toEqual(['venue', 'kona'])
+    }
+  })
+
+  it('keeps the view open for a new comparison', () => {
+    const action: UIAction = { type: 'compare_vehicles', vehicle_ids: ['tucson', 'santa-fe'] }
+    expect(closeComparisonUnlessComparing(applyUiAction(comparing, action), action).open_modal).toBe('comparison')
+  })
+})
 
 describe('hasActiveFilters', () => {
   it('treats seat, drivetrain and feature filters as active so the grid replaces the landing page', () => {

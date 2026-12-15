@@ -21,7 +21,7 @@ import { detectCategory, detectFuel, detectPriceMax } from './catalog.js'
  */
 
 const GUIDE_PATTERN =
-  /\b(guide me|help me (choose|decide|pick|find)|recommend|which (one|car|suv|sedan|vehicle|hyundai) should i (buy|get|choose)|not sure (what|which))\b/i
+  /\b(guide me|help me (choose|decide|pick|find|buy)|recommend|suggest|what (car|suv|sedan|vehicle|hyundai) should i (buy|get|choose)|which (one|car|suv|sedan|vehicle|hyundai) should i (buy|get|choose)|not sure (what|which))\b/i
 
 export const isGuideRequest = (prompt: string) => GUIDE_PATTERN.test(prompt)
 
@@ -66,7 +66,7 @@ const readCriteria = (state: GuideState): Criteria => {
 
   return {
     bodyStyle: state.seed.body_style ?? (body && body !== 'any' ? body : undefined),
-    priceMax: state.seed.price_max ?? (budget && budget !== 'any' ? Number(budget) : undefined),
+    priceMax: state.seed.price_max ?? (budget && budget !== 'any' && Number.isFinite(Number(budget)) ? Number(budget) : undefined),
     seats: seats ? Number(seats) : undefined,
     fuels: state.seed.fuels ?? (pickedFuels.length > 0 ? pickedFuels : undefined),
     fuelHelpRequested: fuelValues.includes('help'),
@@ -176,16 +176,19 @@ const bodyQuestion = (current: Vehicle[], intro: string): GuideStep | null => {
 }
 
 const budgetQuestion = (current: Vehicle[], intro: string): GuideStep | null => {
-  const thresholds = [25_000, 30_000, 35_000, 40_000, 45_000, 50_000, 60_000]
-  const options = narrowingOptions(
-    current,
-    thresholds.map((max) => ({ value: String(max), label: `Under ${formatUsd(max)}`, match: (v: Vehicle[]) => applyCriteria(v, { priceMax: max }) })),
-  )
-  if (!options) return null
-  // Keep at most four evenly spread budgets so the card stays short.
-  const step = Math.max(1, Math.ceil(options.length / 4))
-  const picked = options.filter((_, index) => index % step === 0).slice(0, 4)
-  return { questionId: 'budget', intro, question: "What's your budget?", options: [...picked, { value: 'any', label: 'No limit' }] }
+  const prices = current.map((vehicle) => vehicle.msrp).filter((price) => price > 0)
+  if (prices.length < 2) return null
+  const min = Math.min(...prices)
+  const max = Math.max(...prices)
+  if (min === max) return null
+  // A price slider (chat) or a spoken amount (voice) instead of fixed brackets.
+  return {
+    questionId: 'budget',
+    intro,
+    question: "What's the most you'd like to spend?",
+    options: [{ value: 'any', label: 'No limit' }],
+    range: { min, max, step: 500 },
+  }
 }
 
 const seatsQuestion = (current: Vehicle[], intro: string): GuideStep | null => {
@@ -230,15 +233,24 @@ export const rankVehicles = (vehicles: Vehicle[], priority: string | undefined) 
   return [...vehicles].sort(sorters[priority ?? 'value'] ?? byPrice)
 }
 
-const vehicleFacts = (vehicle: Vehicle) =>
-  [
-    `starting at ${formatUsd(vehicle.msrp)}`,
-    vehicle.seating ? `${vehicle.seating} seats` : '',
-    vehicle.mpg ? vehicle.mpg : '',
-    vehicle.horsepower ? `${vehicle.horsepower} hp` : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
+const joinWithAnd = (items: string[]) =>
+  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
+
+/** A few spoken-friendly details about the recommended vehicle. */
+const vehicleDetails = (vehicle: Vehicle) => {
+  const specs = [
+    `starts at ${formatUsd(vehicle.msrp)}`,
+    vehicle.seating ? `seats ${vehicle.seating}` : '',
+    vehicle.horsepower ? `makes ${vehicle.horsepower} hp` : '',
+    vehicle.mpg ? `is rated ${vehicle.mpg.replace(/\.$/, '')}` : '',
+  ].filter(Boolean)
+  const blurb = vehicle.blurb ? `${vehicle.blurb.trim().replace(/\.?$/, '.')} ` : ''
+  const drivetrain = vehicle.drivetrain ? ` Drivetrain: ${vehicle.drivetrain}.` : ''
+  const safety = vehicle.safetyFeatures?.length
+    ? ` It comes with ${vehicle.safetyFeatures.length} Hyundai SmartSense safety features.`
+    : ''
+  return `${blurb}It ${joinWithAnd(specs)}.${drivetrain}${safety}`
+}
 
 // ---- Public API ------------------------------------------------------------------
 
@@ -360,7 +372,7 @@ export const runGuide = (state: GuideState): GuideResult => {
   const offer = headlineOffer(top.offers)
   const others = ranked.length - 1
   const response = [
-    `Based on your answers, the ${top.year} ${top.model} is your best match: ${vehicleFacts(top)}.`,
+    `Based on your answers, the ${top.year} ${top.model} is your best match. ${vehicleDetails(top)}`,
     offer ? `Current offer: ${describeOffer(offer)}.` : '',
     others > 0 ? `${others} other model${others === 1 ? ' also fits' : 's also fit'} your criteria; ask me to compare them anytime.` : '',
   ]

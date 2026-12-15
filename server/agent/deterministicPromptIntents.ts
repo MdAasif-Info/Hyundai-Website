@@ -169,11 +169,78 @@ export const resolveComparisonRequest = (
 const joinNames = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`
 
+const firstNumber = (value: string | number | undefined | null) => {
+  if (typeof value === 'number') return value
+  const match = (value ?? '').replace(/,/g, '').match(/\d+(?:\.\d+)?/)
+  return match ? Number(match[0]) : null
+}
+
+const comparisonMetrics: Array<{ more: string; most: string; read: (vehicle: Vehicle) => number | null; format: (value: number) => string }> = [
+  { more: 'more horsepower', most: 'the most horsepower', read: (vehicle) => firstNumber(vehicle.horsepower), format: (value) => `${value} hp` },
+  { more: 'more torque', most: 'the most torque', read: (vehicle) => firstNumber(vehicle.torque), format: (value) => `${value} lb-ft` },
+  { more: 'more cargo space', most: 'the most cargo space', read: (vehicle) => firstNumber(vehicle.cargoVolume), format: (value) => `${value} cu ft` },
+  { more: 'more seats', most: 'the most seats', read: (vehicle) => firstNumber(vehicle.seating), format: (value) => `${value}` },
+]
+
+const hasAwd = (vehicle: Vehicle) => /\bawd\b|all-wheel|htrac/i.test(vehicle.drivetrain ?? '')
+
+/**
+ * One-sentence summary of where each compared vehicle leads, e.g.
+ * "KONA has more horsepower (190 hp vs 121 hp) and available AWD; VENUE has the lower starting price ($20,850 vs $25,600)."
+ * Kept to one paragraph so it can also be read aloud.
+ */
+export const describeKeyDifferences = (vehicles: Vehicle[]) => {
+  const advantages = new Map<string, string[]>(vehicles.map((vehicle) => [vehicle.id, []]))
+  const isPair = vehicles.length === 2
+
+  for (const metric of comparisonMetrics) {
+    const values = vehicles.map(metric.read)
+    if (values.some((value) => value === null)) continue
+    const numbers = values as number[]
+    const max = Math.max(...numbers)
+    if (numbers.filter((value) => value === max).length !== 1) continue
+    const leader = numbers.indexOf(max)
+    const others = numbers.filter((_, index) => index !== leader)
+    advantages.get(vehicles[leader].id)?.push(
+      isPair
+        ? `${metric.more} (${metric.format(max)} vs ${metric.format(others[0])})`
+        : `${metric.most} (${metric.format(max)})`,
+    )
+  }
+
+  const prices = vehicles.map((vehicle) => vehicle.msrp).filter((price) => price > 0)
+  if (prices.length === vehicles.length) {
+    const min = Math.min(...prices)
+    if (prices.filter((price) => price === min).length === 1) {
+      const cheapest = prices.indexOf(min)
+      const other = prices.find((_, index) => index !== cheapest) ?? min
+      advantages.get(vehicles[cheapest].id)?.push(
+        isPair
+          ? `the lower starting price ($${min.toLocaleString()} vs $${other.toLocaleString()})`
+          : `the lowest starting price ($${min.toLocaleString()})`,
+      )
+    }
+  }
+
+  const awd = vehicles.filter(hasAwd)
+  if (awd.length > 0 && awd.length < vehicles.length) {
+    awd.forEach((vehicle) => advantages.get(vehicle.id)?.push('available AWD'))
+  }
+
+  const parts = vehicles
+    .map((vehicle) => {
+      const phrases = (advantages.get(vehicle.id) ?? []).slice(0, 3)
+      return phrases.length > 0 ? `${vehicle.model} has ${joinNames(phrases)}` : ''
+    })
+    .filter(Boolean)
+  return parts.length > 0 ? `Key differences: ${parts.join('; ')}.` : ''
+}
+
 export const buildComparisonResponse = ({ vehicles, highlightedSpecs }: ComparisonRequest) => {
   const names = joinNames(vehicles.map((vehicle) => vehicle.model))
   const rows = getVisibleVehicleSpecRows(vehicles, highlightedSpecs)
   if (rows.length === 0) {
-    return `Opening a comparison for ${names}.`
+    return [`Opening a comparison for ${names}.`, describeKeyDifferences(vehicles)].filter(Boolean).join(' ')
   }
 
   const sections = rows.map((row) =>

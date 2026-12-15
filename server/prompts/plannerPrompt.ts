@@ -3,7 +3,7 @@
 // Builds the system prompt for each planner turn. Assembled dynamically per-request —
 // do not hardcode a static prompt string; capability list and UI state change every turn.
 
-import type { AgentTurnInputSource, ToolMemory, UIState } from '../../shared/agent.js'
+import { UNANSWERABLE_INTENT, UNANSWERABLE_RESPONSE, type AgentTurnInputSource, type ToolMemory, type UIState } from '../../shared/agent.js'
 
 interface BuildPlannerPromptArgs {
   uiState: UIState
@@ -92,6 +92,11 @@ After any tool calls you make, produce a final response consisting of:
 2. A short, natural-language response confirming what happened or answering the question.
 3. A suggestions array with 2-5 short, natural follow-up prompts the user would plausibly ask next.
 Keep the response conversational and brief; the UI action is what does the real work.
+
+## Questions you can't answer
+If the message has nothing to do with Hyundai vehicles, pricing, offers or this website, or you can't
+work out what the user wants, do not call any UI action and do not list vehicles. Submit intent
+{"type": "${UNANSWERABLE_INTENT}"} with exactly this response: "${UNANSWERABLE_RESPONSE}"
 
 ## Suggestion rules
 - Suggestions must be grounded in the actual category, active filters, and vehicles returned this turn.
