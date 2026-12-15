@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Compass, MessageCircle, Mic, SendHorizontal, X } from 'lucide-react'
+import { ArrowUp, Car, CarFront, Compass, Gauge, MessageCircle, Mic, Rocket, X, Zap, type LucideIcon } from 'lucide-react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
 import hyundaiHeaderLogo from './assets/fifa-logo-hyundai.png'
@@ -84,6 +84,14 @@ const HYUNDAI_HERO_POSTER =
 const SHOW_USAGE_DEBUG = import.meta.env.VITE_SHOW_USAGE_DEBUG === 'true'
 // Starts the guided "quick questions" flow (server/agent/guide.ts matches "guide me").
 const GUIDE_ME_PROMPT = 'Guide me to the right Hyundai'
+
+const categoryIcons: Partial<Record<string, LucideIcon>> = {
+  'Hybrid and EV': Zap,
+  SUVs: CarFront,
+  Sedans: Car,
+  Performance: Gauge,
+  'Future Vehicles': Rocket,
+}
 const MANUAL_SYNC_DELAY_MS = 1200
 
 const initialMessages: AgentMessage[] = [
@@ -1689,9 +1697,20 @@ function App() {
 
         <aside className={`chat-panel ${isChatCollapsed ? 'collapsed' : 'expanded'}`} aria-label="HeyHyundai chatbot clone">
           <div className="chat-header">
-            <h2>Ask HeyHyundai</h2>
+            <div className="chat-header__identity">
+              <span className="chat-avatar chat-avatar--header" aria-hidden="true">
+                <MessageCircle size={16} strokeWidth={2.1} />
+              </span>
+              <div className="chat-header__titles">
+                <h2>Ask HeyHyundai</h2>
+                <p className="chat-header__status">
+                  <span className={`chat-status-dot ${apiStatus.state === 'offline' ? 'is-offline' : ''}`} aria-hidden="true" />
+                  {isSubmitting ? 'Typing…' : apiStatus.state === 'offline' ? 'Limited mode' : 'Hyundai virtual assistant'}
+                </p>
+              </div>
+            </div>
             <button type="button" className="chat-close" onClick={collapseChat} aria-label="Collapse chatbot">
-              <X size={16} strokeWidth={2} />
+              <X size={18} strokeWidth={2} />
             </button>
           </div>
 
@@ -1740,16 +1759,20 @@ function App() {
                         <Compass size={13} strokeWidth={2.2} aria-hidden="true" />
                         Guide me
                       </button>
-                      {categories.map((category) => (
-                        <button
-                          key={category}
-                          type="button"
-                          className={category === activeCategory ? 'active' : ''}
-                          onClick={() => handleCategoryShortcut(category)}
-                        >
-                          {category}
-                        </button>
-                      ))}
+                      {categories.map((category) => {
+                        const CategoryIcon = categoryIcons[category] ?? Car
+                        return (
+                          <button
+                            key={category}
+                            type="button"
+                            className={category === activeCategory ? 'active' : ''}
+                            onClick={() => handleCategoryShortcut(category)}
+                          >
+                            <CategoryIcon size={13} strokeWidth={2} aria-hidden="true" />
+                            {category}
+                          </button>
+                        )
+                      })}
                     </div>
                   </section>
                 ) : null}
@@ -1802,8 +1825,14 @@ function App() {
                 placeholder="Chat with HeyHyundai"
                 aria-label="Chat with HeyHyundai"
               />
-              <button type="button" onClick={() => void submitPrompt(input)} disabled={isSubmitting} aria-label="Send message">
-                <SendHorizontal size={16} strokeWidth={2.2} />
+              <button
+                type="button"
+                className={`composer-send ${input.trim() ? 'is-ready' : ''}`}
+                onClick={() => void submitPrompt(input)}
+                disabled={isSubmitting}
+                aria-label="Send message"
+              >
+                <ArrowUp size={16} strokeWidth={2.4} />
               </button>
             </div>
           </label>
@@ -1815,7 +1844,8 @@ function App() {
           onClick={expandChat}
           aria-label="Open HeyHyundai"
         >
-          <MessageCircle size={18} strokeWidth={2.1} />
+          <MessageCircle size={20} strokeWidth={2.1} />
+          <span className="chat-fab__pulse" aria-hidden="true" />
         </button>
       </main>
 

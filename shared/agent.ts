@@ -114,6 +114,9 @@ export type AgentIntent = {
   route?: string
 }
 
+/** Intent of a conversational reply ("hi", "thanks") that involves no vehicles. */
+export const SMALL_TALK_INTENT = 'small_talk'
+
 export type AgentValidation = {
   status: 'passed' | 'retried' | 'failed'
   retries: number

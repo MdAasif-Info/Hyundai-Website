@@ -1,5 +1,5 @@
 import type { Vehicle } from '../data/hyundaiData'
-import type { AgentIntent, UIAction } from '../../shared/agent'
+import { SMALL_TALK_INTENT, type AgentIntent, type UIAction } from '../../shared/agent'
 
 export const getVehicleCollectionLabel = (vehicle: Vehicle, preferredCollection: string | undefined) => {
   const collections = vehicle.collections ?? [vehicle.category]
@@ -65,6 +65,11 @@ export const buildAssistantReplyContent = ({
   }
 
   if (hasResolvedVehicleSet(intent)) {
+    return responseText
+  }
+
+  // Greetings and thanks are answered as-is, without a "Suggested vehicles" list.
+  if (intent.type === SMALL_TALK_INTENT) {
     return responseText
   }
 

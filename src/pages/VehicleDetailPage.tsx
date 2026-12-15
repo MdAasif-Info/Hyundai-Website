@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { getVehicleHeroMediaKind } from '../lib/vehicleHeroMedia'
 import { VehicleHeroMedia } from '../components/VehicleHeroMedia'
@@ -629,17 +630,6 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
             ))}
           </div>
         ) : null}
-
-        {sectionLinks.length > 0 ? (
-          <button
-            className="vehicle-stage__scroll-cue"
-            type="button"
-            aria-label="Scroll to vehicle details"
-            onClick={() => scrollToSection(sectionLinks[0].id)}
-          >
-            <span aria-hidden="true" />
-          </button>
-        ) : null}
       </header>
 
       {sectionLinks.length > 1 ? (
@@ -890,8 +880,8 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
             ))}
           </div>
           <div className="trim-carousel__footer">
-            <button className="trim-carousel__arrow" type="button" aria-label="Previous trim cards" onClick={() => scrollTrims(-1)}>
-              &#8249;
+            <button className="trim-carousel__arrow trim-carousel__arrow--prev" type="button" aria-label="Previous trim cards" onClick={() => scrollTrims(-1)}>
+              <ChevronLeft size={28} strokeWidth={1.6} aria-hidden="true" />
             </button>
             <div className="trim-carousel__dots">
               {Array.from({ length: trimDotCount }, (_, index) => (
@@ -904,8 +894,8 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
                 />
               ))}
             </div>
-            <button className="trim-carousel__arrow" type="button" aria-label="Next trim cards" onClick={() => scrollTrims(1)}>
-              &#8250;
+            <button className="trim-carousel__arrow trim-carousel__arrow--next" type="button" aria-label="Next trim cards" onClick={() => scrollTrims(1)}>
+              <ChevronRight size={28} strokeWidth={1.6} aria-hidden="true" />
             </button>
           </div>
         </section>
@@ -951,12 +941,12 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
             </div>
             <div className="safety-carousel__footer">
               <button
-                className="safety-carousel__arrow"
+                className="safety-carousel__arrow safety-carousel__arrow--prev"
                 type="button"
                 aria-label="Previous safety features"
                 onClick={() => setActiveSafetyPage((current) => (current === 0 ? safetyPageCount - 1 : current - 1))}
               >
-                &#8249;
+                <ChevronLeft size={28} strokeWidth={1.6} aria-hidden="true" />
               </button>
               <div className="safety-carousel__dots">
                 {Array.from({ length: safetyPageCount }, (_, index) => (
@@ -970,12 +960,12 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
                 ))}
               </div>
               <button
-                className="safety-carousel__arrow"
+                className="safety-carousel__arrow safety-carousel__arrow--next"
                 type="button"
                 aria-label="Next safety features"
                 onClick={() => setActiveSafetyPage((current) => (current + 1) % safetyPageCount)}
               >
-                &#8250;
+                <ChevronRight size={28} strokeWidth={1.6} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -1029,7 +1019,7 @@ function VehicleDetailView({ vehicles }: VehicleDetailPageProps) {
                     onClick={() => setOpenFaqIndex(isOpen ? null : index)}
                   >
                     <span className="faq-accordion__icon" aria-hidden="true">
-                      <span className="faq-accordion__icon-ring" />
+                      <Plus size={18} strokeWidth={2} />
                     </span>
                     <span className="faq-accordion__question">{faq.question}</span>
                     <span className="faq-accordion__chevron" aria-hidden="true">

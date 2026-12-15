@@ -132,8 +132,8 @@ function HeroCarouselComponent({ slides }: HeroCarouselProps) {
 
       {count > 1 ? (
         <div className="hero-carousel__controls">
-          <button type="button" className="hero-carousel__button" onClick={() => goTo(current - 1)} aria-label="Previous slide">
-            <ChevronLeft size={18} aria-hidden="true" />
+          <button type="button" className="hero-carousel__button hero-carousel__button--prev" onClick={() => goTo(current - 1)} aria-label="Previous slide">
+            <ChevronLeft size={24} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <div className="hero-carousel__dots">
             {slides.map((slide, index) => (
@@ -147,12 +147,12 @@ function HeroCarouselComponent({ slides }: HeroCarouselProps) {
               />
             ))}
           </div>
-          <button type="button" className="hero-carousel__button" onClick={() => goTo(current + 1)} aria-label="Next slide">
-            <ChevronRight size={18} aria-hidden="true" />
+          <button type="button" className="hero-carousel__button hero-carousel__button--next" onClick={() => goTo(current + 1)} aria-label="Next slide">
+            <ChevronRight size={24} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <button
             type="button"
-            className="hero-carousel__button"
+            className="hero-carousel__button hero-carousel__button--toggle"
             onClick={() => setIsPlaying((playing) => !playing)}
             aria-label={isPlaying ? 'Pause slideshow' : 'Play slideshow'}
           >

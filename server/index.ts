@@ -9,6 +9,7 @@ import type { AgentMessage, AgentTurnResponse, SessionBootstrapResponse, SyncSta
 import type { SessionEvent } from '../shared/sessionEvents.js'
 import { getVehicleById } from './agent/catalog.js'
 import { isGuideRequest, runGuide, sanitizeGuideState, startGuide, type GuideResult } from './agent/guide.js'
+import { buildSmallTalkResponse, detectSmallTalk } from './agent/smallTalk.js'
 import { repairUiAction, validateUiAction } from './agent/validation.js'
 import { ensureFreshCatalog, getCatalogStatus, getCatalogVehicles, startCatalogRefresh, toPublicVehicle } from './catalogStore.js'
 import { getCachedHeroSlides, toInAppHref } from './heroSlides.js'
@@ -341,10 +342,18 @@ export const createApp = () => {
           ? { type: 'category_button' as const, category: inputSource.category }
           : { type: 'free_text' as const },
     }
-    // "Guide me…" prompts start the guided quick-questions flow instead of a planner turn.
-    const plannerResponse = isGuideRequest(prompt) && agentRequest.input_source.type === 'free_text'
-      ? buildGuideTurnResponse(startGuide(prompt), plannerUiState, conversation.id, prompt)
-      : await executeAgentTurn(agentRequest)
+    // "Guide me…" prompts start the guided quick-questions flow instead of a planner turn,
+    // and pure small talk ("hi", "thanks") gets a conversational reply without vehicles.
+    const smallTalk = agentRequest.input_source.type === 'free_text' ? detectSmallTalk(prompt) : null
+    let plannerResponse: AgentTurnResponse
+    if (isGuideRequest(prompt) && agentRequest.input_source.type === 'free_text') {
+      plannerResponse = buildGuideTurnResponse(startGuide(prompt), plannerUiState, conversation.id, prompt)
+    } else if (smallTalk) {
+      plannerResponse = buildSmallTalkResponse(smallTalk, prompt, conversation.id)
+      console.log(JSON.stringify({ timestamp: new Date().toISOString(), planner: 'small_talk', prompt, kind: smallTalk, ui_action: null }))
+    } else {
+      plannerResponse = await executeAgentTurn(agentRequest)
+    }
 
     const resultingUiState = applyUiAction(plannerUiState, plannerResponse.ui_action)
     const resultingLastActions = buildLastActions(plannerLastActions, plannerResponse.ui_action)

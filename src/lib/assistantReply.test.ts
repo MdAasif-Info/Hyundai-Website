@@ -3,6 +3,18 @@ import { vehicles } from '../data/hyundaiData'
 import { buildAssistantReplyContent } from './assistantReply'
 
 describe('buildAssistantReplyContent', () => {
+  it('returns small-talk replies without a suggested vehicles list', () => {
+    const content = buildAssistantReplyContent({
+      responseText: 'Hello! How can I help you with your vehicle search today?',
+      intent: { type: 'small_talk', query: 'hi' },
+      uiAction: null,
+      suggestionVehicles: vehicles.slice(0, 4),
+      preferredCollection: undefined,
+    })
+
+    expect(content).toBe('Hello! How can I help you with your vehicle search today?')
+  })
+
   it('keeps exact single-vehicle navigation replies focused on the matched vehicle', () => {
     const tucsonPhev = vehicles.find((vehicle) => vehicle.id === 'tucson-phev-2026')
     expect(tucsonPhev).toBeTruthy()

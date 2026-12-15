@@ -2854,37 +2854,6 @@
   border-color: var(--surface-hover-border);
 }
 
-.vehicle-stage__scroll-cue {
-  position: absolute;
-  left: 50%;
-  bottom: 1.1rem;
-  z-index: 2;
-  display: grid;
-  justify-items: center;
-  width: 1.6rem;
-  height: 2.5rem;
-  padding: 0.4rem 0 0;
-  margin-left: -0.8rem;
-  border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  background: transparent;
-  cursor: pointer;
-  transition: border-color var(--ease-premium), transform var(--ease-premium);
-}
-
-.vehicle-stage__scroll-cue:hover {
-  border-color: #ffffff;
-  transform: translateY(2px);
-}
-
-.vehicle-stage__scroll-cue span {
-  width: 0.25rem;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: #ffffff;
-  animation: detail-scroll-cue 1.8s ease-in-out infinite;
-}
-
 /* ---- Sticky section nav ------------------------------------------------- */
 
 .vehicle-section-nav {
@@ -3279,35 +3248,6 @@
   justify-content: center;
   width: 1rem;
   height: 1rem;
-}
-
-.faq-accordion__icon-ring {
-  position: relative;
-  width: 0.82rem;
-  height: 0.82rem;
-  border-radius: 50%;
-  border: 1px solid var(--detail-accent);
-}
-
-.faq-accordion__icon-ring::before,
-.faq-accordion__icon-ring::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0.38rem;
-  height: 1px;
-  background: var(--detail-accent);
-  transform: translate(-50%, -50%);
-  transition: opacity var(--ease-premium);
-}
-
-.faq-accordion__icon-ring::after {
-  transform: translate(-50%, -50%) rotate(90deg);
-}
-
-.faq-accordion__item.is-open .faq-accordion__icon-ring::after {
-  opacity: 0;
 }
 
 .faq-accordion__question {
@@ -3936,22 +3876,6 @@
   }
 }
 
-@keyframes detail-scroll-cue {
-  0% {
-    opacity: 0;
-    translate: 0 0;
-  }
-
-  40% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-    translate: 0 0.7rem;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .vehicle-detail-page *,
   .vehicle-detail-page *::before,
@@ -4002,7 +3926,6 @@
     height: 13rem;
   }
 
-  .vehicle-stage__scroll-cue,
   .vehicle-section-nav__price {
     display: none;
   }
@@ -4856,4 +4779,541 @@
   .comparison-visual::after {
     transition: none;
   }
+}
+
+/* ==========================================================================
+   Chat panel refresh: assistant identity, icon set, borderless close,
+   message motion and a state-aware composer. Kept last to override the
+   earlier chat and typography rules.
+   ========================================================================== */
+
+.chat-panel {
+  gap: 0.7rem;
+  border: 1px solid var(--surface-border);
+  background:
+    radial-gradient(120% 50% at 0% 0%, rgba(34, 120, 210, 0.16), transparent 60%),
+    linear-gradient(180deg, rgba(16, 26, 38, 0.96), rgba(10, 16, 24, 0.98));
+  backdrop-filter: blur(14px);
+}
+
+.chat-panel.expanded {
+  animation: chat-panel-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-header {
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.chat-header__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.chat-header__titles {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.chat-header__titles h2 {
+  margin: 0;
+}
+
+.chat-header__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: #8fa3b8;
+  font-size: 0.7rem;
+  line-height: 1.2;
+}
+
+.chat-status-dot {
+  position: relative;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #3ddc84;
+}
+
+.chat-status-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: chat-status-ping 2.4s ease-out infinite;
+}
+
+.chat-status-dot.is-offline {
+  background: #f5b54a;
+}
+
+.chat-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: #ffffff;
+  background: linear-gradient(140deg, #1b6fe0, #45b4ff);
+  box-shadow: 0 6px 16px rgba(27, 111, 224, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.chat-avatar--header {
+  width: 2.15rem;
+  height: 2.15rem;
+}
+
+/* Close: plain icon, no pill. */
+.chat-close {
+  display: inline-grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  padding: 0.2rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #9fb2c6;
+  transition: color var(--ease-premium), transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-close:hover {
+  border-color: transparent;
+  background: transparent;
+  color: #ffffff;
+  transform: rotate(90deg);
+}
+
+/* Messages */
+.message-list {
+  gap: 0.6rem;
+}
+
+.message-row {
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.message {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.message.assistant {
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.04));
+  border-top-left-radius: 0.35rem;
+}
+
+.message.user {
+  background: linear-gradient(135deg, #1a63c9, #2f8fe8);
+  color: #ffffff;
+  border-top-right-radius: 0.35rem;
+  box-shadow: 0 6px 18px rgba(26, 99, 201, 0.28);
+}
+
+.message-row.assistant .message-animate {
+  animation: chat-message-in-left 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.message-row.user .message-animate {
+  animation: chat-message-in-right 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.message-row .thinking-indicator {
+  color: #b6c6d8;
+}
+
+.thinking-dots span {
+  background: #5cc8ff;
+}
+
+/* Category shortcuts: icon + label, divider style unchanged. */
+.chat-category-list > button {
+  gap: 0.32rem;
+  transition: color var(--ease-premium);
+}
+
+.chat-category-list > button svg {
+  color: #6fc8ff;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-category-list > button:hover {
+  color: #ffffff;
+}
+
+.chat-category-list > button:hover svg {
+  transform: translateY(-1px) scale(1.15);
+}
+
+/* Suggestions: staggered entrance, arrow slides in on hover. */
+.suggestions-block {
+  padding-top: 0.55rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.suggestions-block__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.suggestions-block__title svg {
+  color: #ffd27a;
+}
+
+.prompt-list .prompt-list__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  width: fit-content;
+  max-width: 100%;
+  color: #dbe8f5;
+  animation: chat-suggestion-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: color var(--ease-premium), transform var(--ease-premium);
+}
+
+.prompt-list__icon {
+  flex: 0 0 auto;
+  color: #6fc8ff;
+  opacity: 0;
+  transform: translate(-4px, 2px);
+  transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.prompt-list .prompt-list__link:hover,
+.prompt-list .prompt-list__link:focus-visible {
+  color: #ffffff;
+  text-decoration: none;
+  transform: translateX(3px);
+}
+
+.prompt-list .prompt-list__link:hover .prompt-list__icon,
+.prompt-list .prompt-list__link:focus-visible .prompt-list__icon {
+  opacity: 1;
+  transform: translate(0, 0);
+}
+
+/* Composer */
+.composer-shell {
+  padding: 0.38rem 0.42rem;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.composer:focus-within .composer-shell {
+  border-color: rgba(111, 200, 255, 0.45);
+  box-shadow: 0 0 0 4px rgba(32, 108, 190, 0.16);
+}
+
+.composer .composer-mic {
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #8fa3b8;
+}
+
+.composer .composer-mic:hover {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.composer .composer-send {
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: #8fa3b8;
+  box-shadow: none;
+  transition: background 240ms ease, color 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.composer .composer-send.is-ready {
+  background: linear-gradient(135deg, #1d74ff, #39a6ff);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(28, 105, 188, 0.38);
+  transform: scale(1.06);
+}
+
+.composer .composer-send.is-ready:hover {
+  background: linear-gradient(135deg, #2a80ff, #4cb3ff);
+  transform: scale(1.12);
+}
+
+/* Launcher button */
+.chat-fab {
+  display: inline-grid;
+  place-items: center;
+}
+
+.chat-fab__pulse {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid rgba(76, 182, 255, 0.6);
+  animation: chat-fab-pulse 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes chat-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes chat-message-in-left {
+  from {
+    opacity: 0;
+    transform: translate(-8px, 6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes chat-message-in-right {
+  from {
+    opacity: 0;
+    transform: translate(8px, 6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes chat-suggestion-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chat-status-ping {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes chat-fab-pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel.expanded,
+  .message-row .message-animate,
+  .prompt-list .prompt-list__link,
+  .chat-status-dot::after,
+  .chat-fab__pulse {
+    animation: none;
+  }
+}
+
+/* The composer shell shows the focus ring; no second outline on the textarea itself. */
+.composer textarea:focus,
+.composer textarea:focus-visible {
+  outline: none;
+}
+
+/* ==========================================================================
+   Pill-free carousel controls and FAQ icon. Arrows and play/pause are bare
+   icons; hover brightens them, adds a soft glow and nudges arrows outward.
+   ========================================================================== */
+
+.hero-carousel__button,
+.safety-carousel__arrow,
+.trim-carousel__arrow,
+.hero-video-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.2rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: rgba(238, 245, 255, 0.72);
+  cursor: pointer;
+  transition:
+    color 220ms ease,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms ease;
+}
+
+/* Hero controls sit on photos and video, so they keep a subtle shadow for legibility. */
+.hero-carousel__button,
+.hero-video-toggle {
+  color: rgba(255, 255, 255, 0.85);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+
+.hero-carousel__button:hover,
+.safety-carousel__arrow:hover,
+.trim-carousel__arrow:hover,
+.hero-video-toggle:hover {
+  border-color: transparent;
+  background: transparent;
+  color: #ffffff;
+  outline: none;
+  filter: drop-shadow(0 0 8px rgba(111, 200, 255, 0.75));
+}
+
+.hero-carousel__button--prev:hover,
+.safety-carousel__arrow--prev:hover,
+.trim-carousel__arrow--prev:hover {
+  transform: translateX(-4px);
+}
+
+.hero-carousel__button--next:hover,
+.safety-carousel__arrow--next:hover,
+.trim-carousel__arrow--next:hover {
+  transform: translateX(4px);
+}
+
+.hero-carousel__button--toggle:hover,
+.hero-video-toggle:hover {
+  transform: scale(1.18);
+}
+
+.hero-carousel__button:active,
+.safety-carousel__arrow:active,
+.trim-carousel__arrow:active,
+.hero-video-toggle:active {
+  transform: scale(0.9);
+}
+
+.hero-video-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* Keyboard users still get a clear focus ring (mouse hover no longer draws one). */
+.hero-carousel__button:focus-visible,
+.safety-carousel__arrow:focus-visible,
+.trim-carousel__arrow:focus-visible,
+.hero-video-toggle:focus-visible {
+  outline: 2px solid rgba(111, 200, 255, 0.9);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* FAQ: a bare plus that turns into a close mark when the answer is open. */
+.faq-accordion__icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--detail-accent, #6fc8ff);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease;
+}
+
+.faq-accordion__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.faq-accordion__trigger:hover .faq-accordion__icon {
+  color: #ffffff;
+  transform: scale(1.15);
+}
+
+.faq-accordion__item.is-open .faq-accordion__icon {
+  color: #ffffff;
+  transform: rotate(45deg);
+}
+
+.faq-accordion__item.is-open .faq-accordion__trigger:hover .faq-accordion__icon {
+  transform: rotate(45deg) scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-carousel__button,
+  .safety-carousel__arrow,
+  .trim-carousel__arrow,
+  .hero-video-toggle,
+  .faq-accordion__icon {
+    transition: none;
+  }
+}
+
+/* Mouse clicks on FAQ questions should not leave a focus box; keyboard focus still shows one. */
+.faq-accordion__trigger:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* FAQ sized like the other detail-page cards: 1rem questions, body-size answers, small icon. */
+.faq-accordion__trigger {
+  gap: 0.75rem;
+  padding: 0.85rem 0.4rem;
+}
+
+.faq-accordion__question {
+  font-family: var(--font-plain);
+  font-size: 1rem;
+  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.faq-accordion__panel {
+  padding: 0 0.4rem 0.95rem 2.05rem;
+}
+
+.faq-accordion__panel p {
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.faq-accordion__icon {
+  width: 14px;
+  height: 14px;
+}
+
+.faq-accordion__chevron {
+  width: 0.9rem;
+  height: 0.9rem;
 }
