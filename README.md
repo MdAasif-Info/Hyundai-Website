@@ -28,6 +28,8 @@ This workspace contains a React + TypeScript prototype for a Hyundai USA website
 - [scraper/](scraper): daily Playwright scraper ([scraper/config.ts](scraper/config.ts) holds every URL and selector)
 - [server/catalogStore.ts](server/catalogStore.ts): in-memory catalog shared by the API and agent
 - [.github/workflows/scrape.yml](.github/workflows/scrape.yml): daily scrape schedule
+- [server/voice/](server/voice): speech-to-text and text-to-speech endpoints (`/api/voice/*`)
+- [src/lib/voice/](src/lib/voice): recorder, silence detection, playback and live audio levels for the voice UI
 - [.github/copilot-instructions.md](.github/copilot-instructions.md): persistent architecture context
 
 ## API endpoints
@@ -188,7 +190,7 @@ The scraper reads `.env` when it exists. `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`
 
 ### GitHub Actions
 
-[.github/workflows/scrape.yml](.github/workflows/scrape.yml) runs at 02:00 UTC daily and on demand (**Actions → Daily Hyundai scrape → Run workflow**, with an optional dry run). Runs never overlap (concurrency group), time out after 30 minutes, and upload logs, screenshots and HTML of failing pages as an artifact on failure.
+[.github/workflows/scrape.yml](.github/workflows/scrape.yml) runs at 02:00 UTC daily on `ubuntu-24.04` (pinned: on `ubuntu-latest`, now 26.04, `playwright install --with-deps` fails with a 403 from the image's packages.microsoft.com apt source) and on demand (**Actions → Daily Hyundai scrape → Run workflow**, with an optional dry run). Runs never overlap (concurrency group), time out after 30 minutes, and upload logs, screenshots and HTML of failing pages as an artifact on failure.
 
 > **Use "Run workflow", not "Re-run jobs".** Re-running an existing run always checks out that run's original commit, so it scrapes with old code. To scrape with the latest `main`, start a new run (or `gh workflow run scrape.yml --ref main`).
 
@@ -219,10 +221,15 @@ The React app renders the bundled catalog immediately, then replaces it with `GE
 - **Home hero:** [src/components/HeroCarousel.tsx](src/components/HeroCarousel.tsx) shows the scraped slides. It starts playing on load and auto-advances every 4 s, pauses on hover or keyboard focus, has previous/next, dots and pause controls, and supports swiping. Only the current and next slide images are loaded. Links to vehicles in our catalog open the in-app detail page; other links open hyundaiusa.com. If the site has no offer slide, one is generated from the best current offer ([src/lib/heroSlides.ts](src/lib/heroSlides.ts)). With no slides, the old hero video is shown.
 - **Vehicle cards:** a badge with the most attractive offer (low APR ≤ 2.9%, otherwise savings, then lease) links to `/vehicles/<id>#offers`.
 - **Vehicle detail page:** a "Current offers" section lists every active offer with type, trim, validity date and region.
-- **Vehicle detail page layout** ([src/pages/VehicleDetailPage.tsx](src/pages/VehicleDetailPage.tsx)): dark theme, a full-bleed hero (scraped video with a pause button, else the hero photo with a slow zoom, else the studio image), a sticky section nav with scroll progress, scroll-in animations and hover effects ([src/lib/scrollMotion.ts](src/lib/scrollMotion.ts); disabled with "reduce motion"). Trims are a swipeable carousel of equal-height cards with fuel-type tabs, which only appear when a model family mixes powertrains, as on hyundaiusa.com.
+- **Vehicle detail page layout** ([src/pages/VehicleDetailPage.tsx](src/pages/VehicleDetailPage.tsx)): dark theme, a full-bleed hero (scraped video with a pause button, else the hero photo with a slow zoom, else the studio image), a sticky section nav with scroll progress, scroll-in animations and hover effects ([src/lib/scrollMotion.ts](src/lib/scrollMotion.ts); disabled with "reduce motion"). Trims are a swipeable carousel of equal-height cards with fuel-type tabs, which only appear when a model family mixes powertrains, as on hyundaiusa.com. The safety section lists every scraped Hyundai SmartSense feature with its availability. **Back to lineup** returns straight to the vehicle grid (with its filters) without passing through the home page.
 - **Chatbot:** offer questions ("any lease deals on the Tucson?", "which SUVs have 0% APR?") use structured retrieval over `vehicle_offers` (`searchOffersSql` in [server/storage.ts](server/storage.ts)): a `searchOffers` tool for the OpenAI planner and a matching rule in the heuristic planner ([server/agent/offers.ts](server/agent/offers.ts)). A single vehicle opens its detail page; otherwise the grid is narrowed to vehicles with matching offers. Answers only quote retrieved numbers and dates.
 
 Offer formatting and ranking live in [shared/offers.ts](shared/offers.ts) and are shared by the UI and the chatbot.
+
+### Comparison view and chat replies
+
+- **Comparison** ([src/components/ComparisonPanel.tsx](src/components/ComparisonPanel.tsx)): 2 or 3 vehicles side by side in equal-width columns, with background-free car images, hover highlighting of a column, and larger spec text. Comparison answers list the key differences ([server/agent/deterministicPromptIntents.ts](server/agent/deterministicPromptIntents.ts)), and rows the user asked about ("compare their performance", "drivetrain") are highlighted. The view closes on the next prompt that is not itself a comparison (`closeComparisonUnlessComparing` in [src/lib/uiState.ts](src/lib/uiState.ts)); the selected vehicles stay ticked.
+- **Greetings and small talk** ("hi", "how are you", "thanks", "bye", "what can you do") get a friendly reply and starter suggestions, without changing the page ([server/agent/smallTalk.ts](server/agent/smallTalk.ts)).
 
 ### Guided "quick questions" search
 
@@ -277,8 +284,3 @@ The current agent planner follows that rule:
 - Live DB verification still requires a real Postgres database, but it can be hosted instead of local.
 - Offers are regional; only the ZIP codes in `OFFERS_ZIPS` are sampled.
 
-## Recommended next steps
-
-1. Replace the heuristic planner with a real single-LLM native tool-calling orchestration loop.
-2. Expand ingestion beyond vehicles into page chunks, FAQs, and feature descriptions.
-3. Add automated tests for the agent planner, SQL retrieval, validation, and reducer behavior.
